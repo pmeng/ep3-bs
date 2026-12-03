@@ -3,6 +3,16 @@
 return array(
     'router' => array(
         'routes' => array(
+            'calendar-availability' => array(
+                'type' => 'Literal',
+                'options' => array(
+                    'route' => '/calendar/availability.ics',
+                    'defaults' => array(
+                        'controller' => 'Calendar\\Controller\\Availability',
+                        'action' => 'index',
+                    ),
+                ),
+            ),
             'calendar' => array(
                 'type' => 'Literal',
                 'options' => array(
@@ -19,6 +29,7 @@ return array(
     'controllers' => array(
         'invokables' => array(
             'Calendar\Controller\Calendar' => 'Calendar\Controller\CalendarController',
+            'Calendar\Controller\Availability' => 'Calendar\Controller\AvailabilityController',
         ),
     ),
 
