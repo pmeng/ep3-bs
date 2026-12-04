@@ -13,22 +13,22 @@ $this->setup([
         ? 'Do you want to cancel the whole reservation or only the selected block?'
         : 'Are you sure you want to cancel this reservation?') ?></span></p>
 
-    <p>
-        <a
-            href="<?= $this->url(
+    <div>
+        <form method="post" style="display:inline-block" action="<?= $this->url(
                 'square/booking/reservation-cancellation',
                 [],
                 [ 'query' => [ 'rid' => $this->rid, 'confirmed' => 'true' ] ],
-            ) ?>" class="default-button"
-        > <span class="symbolic symbolic-cross"><?= $this->partial
+            ) ?>">
+            <input type="hidden" name="cancel-token" value="<?= $this->escapeHtml($this->cancelToken) ?>">
+            <button type="submit" class="default-button"> <span class="symbolic symbolic-cross"><?= $this->partial
             ? sprintf($this->t('Cancel whole reservation (%s–%s)'), $this->reservationStart, $this->reservationEnd)
-            : $this->t('Yes, cancel this reservation') ?></span> </a>
+            : $this->t('Yes, cancel this reservation') ?></span> </button>
+        </form>
 
         <?php if ($this->partial): ?>
             &nbsp;
 
-            <a
-                href="<?= $this->url(
+            <form method="post" style="display:inline-block" action="<?= $this->url(
                     'square/booking/reservation-cancellation',
                     [],
                     ['query' => [
@@ -38,17 +38,19 @@ $this->setup([
                         'start' => $this->selectedStart->format('Y-m-d H:i:s'),
                         'end' => $this->selectedEnd->format('Y-m-d H:i:s'),
                     ]],
-                ) ?>" class="default-button"
-            > <span class="symbolic symbolic-cross"><?= sprintf($this->t('Cancel selected block (%s–%s)'),
+                ) ?>">
+            <input type="hidden" name="cancel-token" value="<?= $this->escapeHtml($this->cancelToken) ?>">
+            <button type="submit" class="default-button"> <span class="symbolic symbolic-cross"><?= sprintf($this->t('Cancel selected block (%s–%s)'),
                 $this->selectedStart->format('H:i'),
                 $this->selectedEnd->format('Y-m-d') == $this->selectedStart->format('Y-m-d')
-                    ? $this->selectedEnd->format('H:i') : '24:00') ?></span> </a>
+                    ? $this->selectedEnd->format('H:i') : '24:00') ?></span> </button>
+        </form>
         <?php endif; ?>
 
         &nbsp;
 
         <a href="<?= $this->origin ?>" class="default-button squarebox-close-link"><?= $this->t('No, go back') ?></a>
-    </p>
+    </div>
 
     <p class="small-text gray">
         <?= $this->t($this->partial

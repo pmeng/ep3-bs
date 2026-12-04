@@ -1,0 +1,13 @@
+<?php
+use Booking\Service\BillingService;
+$this->setup(['title'=>'Meine Rechnungen','panel'=>'centered-panel','back'=>['Meine Buchungen'=>$this->url('user/bookings')]]);
+?>
+<div class="padded">
+<h1>Meine Rechnungen</h1>
+<?php if (!$this->invoices): ?><p>Es liegen noch keine Rechnungen vor.</p><?php else: ?>
+<table class="bordered-table full-width"><tr><th>Rechnungsnummer</th><th>Monat</th><th>Gesamt</th><th>Offen</th><th></th></tr>
+<?php foreach ($this->invoices as $invoice): ?>
+<tr><td><?= $this->escapeHtml(BillingService::number($invoice)) ?></td><td><?= $this->escapeHtml(substr($invoice['period'],0,7)) ?></td><td><?= BillingService::money((int)$invoice['total_cents']) ?> <?= $this->escapeHtml($invoice['currency']) ?></td><td><?= BillingService::money((int)$invoice['total_cents']-(int)$invoice['paid_cents']) ?></td><td><a class="default-button" href="<?= $this->escapeHtml($this->url('user/invoices',[],['query'=>['pdf'=>$invoice['iid']]])) ?>">PDF</a></td></tr>
+<?php endforeach; ?>
+</table><?php endif; ?>
+</div>

@@ -11,21 +11,27 @@ $this->setup(array(
 <div class="padded centered-text">
     <p><span class="symbolic symbolic-warning"><?= $this->t('Are you sure you want to delete this booking?') ?></span></p>
 
-    <p class="no-wrap">
-        <a href="<?= $this->url('backend/booking/delete', ['rid' => $this->rid], ['query' => ['confirmed' => 'true']]) ?>" class="default-button">
+    <div class="no-wrap">
+        <form method="post" style="display:inline-block" action="<?= $this->url('backend/booking/delete', ['rid' => $this->rid], ['query' => ['confirmed' => 'true']]) ?>">
+            <input type="hidden" name="cancel-token" value="<?= $this->escapeHtml($this->cancelToken) ?>">
+            <button type="submit" class="default-button">
             <span class="symbolic symbolic-cross"><?= $this->t('Yes, delete this booking') ?></span>
-        </a>
+        </button>
+        </form>
 
         &nbsp;
 
-        <a href="<?= $this->url('backend/booking/delete', ['rid' => $this->rid], ['query' => ['confirmed' => 'true', 'cancel' => 'true']]) ?>" class="default-button">
+        <form method="post" style="display:inline-block" action="<?= $this->url('backend/booking/delete', ['rid' => $this->rid], ['query' => ['confirmed' => 'true', 'cancel' => 'true']]) ?>">
+            <input type="hidden" name="cancel-token" value="<?= $this->escapeHtml($this->cancelToken) ?>">
+            <button type="submit" class="default-button">
             <span class="symbolic symbolic-cross"><?= $this->t('Yes, cancel this booking') ?></span>
-        </a>
+        </button>
+        </form>
 
         &nbsp;
 
         <a href="<?= $this->url('frontend') ?>" class="default-button squarebox-close-link"><?= $this->t('No, go back') ?></a>
-    </p>
+    </div>
 
     <p class="small-text gray">
         <?= $this->t('If this booking is cancelled, it will disappear from the calendar, but remain in the database.') ?>

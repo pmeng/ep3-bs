@@ -31,22 +31,8 @@ class ProductChoice extends AbstractHelper
 
             /* Validate product date range */
 
-            if ($product->get('date_start')) {
-                $productDateStart = new \DateTime($product->get('date_start'));
-                $productDateStart->setTime(0, 0);
-
-                if ($dateStart <= $productDateStart) {
-                    continue;
-                }
-            }
-
-            if ($product->get('date_end')) {
-                $productDateEnd = new \DateTime($product->get('date_end'));
-                $productDateEnd->setTime(23, 59, 59);
-
-                if ($dateStart >= $productDateEnd) {
-                    continue;
-                }
+            if (! $product->isAvailableOn($dateStart)) {
+                continue;
             }
 
             /* Render product */
@@ -55,18 +41,19 @@ class ProductChoice extends AbstractHelper
 
             $spid = $product->need('spid');
 
-            $quantityOptions = explode(',', $product->need('options'));
+            $quantityOptions = array_map('trim', explode(',', $product->need('options')));
 
             $html .= '<td>';
-            $html .= '<select id="sb-product-' . $spid . '" class="sb-product" data-spid="' . $spid . '">';
-
-            $html .= '<option value="0" selected="selected">' . $view->t('None') . '</option>';
-
-            foreach ($quantityOptions as $quantityOption) {
-                $html .= '<option value="' . $quantityOption . '">' . $quantityOption . '</option>';
+            if ($product->isHourly() || $quantityOptions === ['1']) {
+                $html .= '<input type="checkbox" id="sb-product-' . $spid . '" class="sb-product" data-spid="' . $spid . '" value="1">';
+            } else {
+                $html .= '<select id="sb-product-' . $spid . '" class="sb-product" data-spid="' . $spid . '">';
+                $html .= '<option value="0" selected="selected">' . $view->t('None') . '</option>';
+                foreach ($quantityOptions as $quantityOption) {
+                    $html .= '<option value="' . (int) $quantityOption . '">' . (int) $quantityOption . '</option>';
+                }
+                $html .= '</select>';
             }
-
-            $html .= '</select>';
             $html .= '</td>';
 
             $html .= '<td style="max-width: 384px; padding-left: 16px; border-left: solid 1px #CCC; border-right: solid 1px #CCC;">';
@@ -80,7 +67,13 @@ class ProductChoice extends AbstractHelper
             $html .= '</td>';
 
             $html .= '<td style="padding-left: 16px;">';
-            $html .= $view->priceFormat($product->need('price'), $product->need('rate'), $product->need('gross'), null, null, 'per item');
+            $price = $product->need('price');
+            $gross = $product->need('gross');
+            if (! $gross) {
+                $price = round($price * (1 + $product->need('rate') / 100));
+                $gross = 1;
+            }
+            $html .= $view->priceFormat($price, $product->need('rate'), $gross, null, null, $product->isHourly() ? 'per hour' : 'per item');
             $html .= '</td>';
 
             $html .= '</tr>';

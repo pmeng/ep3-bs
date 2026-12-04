@@ -1,0 +1,92 @@
+<?php
+use Booking\Service\BillingService;
+$this->setup(['title'=>'Abrechnung','panel'=>'centered-panel large-sized','back'=>['Administration'=>$this->url('backend')]]);
+$esc=fn($s)=>$this->escapeHtml((string)$s);
+$money=fn($c)=>BillingService::money((int)$c);
+$url=$this->url('backend/billing',[],['query'=>['month'=>$this->month]]);
+$invoiceSettings=$this->invoiceSettings;
+?>
+<div class="padded">
+<h1>Monatsabrechnung</h1>
+<p>Abrechnung nach Nutzungsdatum, einschließlich Zusatzausstattung und endgültiger Stornogebühren. Nur abgeschlossene Monate können fakturiert werden.</p>
+<?php if ($this->notice): ?><p class="green"><?= $esc($this->notice) ?></p><?php endif; ?>
+<?php if ($this->error): ?><p class="red" style="white-space:pre-line"><?= $esc($this->error) ?></p><?php endif; ?>
+<form method="get">
+<label>Abrechnungsmonat <input type="month" name="month" value="<?= $esc($this->month) ?>" required></label>
+<button type="submit" class="default-button">Anzeigen</button>
+<a class="default-button" href="<?= $esc($url.'&csv=1') ?>">CSV-Export</a>
+</form>
+<details style="margin:16px 0">
+<summary>Rechnungssteller, Logo, Nummernkreis und Versand</summary>
+<form method="post" enctype="multipart/form-data" action="<?= $esc($url) ?>">
+<input type="hidden" name="token" value="<?= $esc($this->token) ?>"><input type="hidden" name="operation" value="settings">
+<p>Der Firmenname und die Kontakt-E-Mail stammen aus der Systemkonfiguration.</p>
+<label>Adresse<br><textarea name="address" rows="3" cols="45"><?= $esc($this->settings['address']) ?></textarea></label><br>
+<label>UID / Steuernummer <input name="vat-id" value="<?= $esc($this->settings['vat-id']) ?>"></label><br>
+<label>Steuerhinweis (z. B. Befreiungsgrund, falls zutreffend)<br><textarea name="tax-note" rows="2" cols="45"><?= $esc($this->settings['tax-note']) ?></textarea></label><br>
+<label>Zahlungsinformationen (IBAN, Frist, Hinweise)<br><textarea name="payment" rows="3" cols="45"><?= $esc($this->settings['payment']) ?></textarea></label><br>
+<fieldset style="margin:12px 0;padding:12px">
+<legend>Rechnungslayout und Nummernkreis</legend>
+<?php if ($invoiceSettings['logo']): ?><p><img src="<?= $esc($url.'&logo=1') ?>" alt="Aktuelles Rechnungslogo" style="max-width:180px;max-height:80px"></p><?php endif; ?>
+<label>Logo (PNG oder JPEG, max. 1 MB) <input type="file" name="logo" accept="image/png,image/jpeg"></label><br>
+<?php if ($invoiceSettings['logo']): ?><label><input type="checkbox" name="remove_logo" value="1"> Vorhandenes Logo entfernen</label><br><?php endif; ?>
+<label>Präfix <input name="invoice_prefix" maxlength="32" value="<?= $esc($invoiceSettings['prefix']) ?>" size="14"></label>
+<label>Jahresstellen <select name="year_digits"><option value="2" <?= (int)$invoiceSettings['year_digits']===2?'selected':'' ?>>2</option><option value="4" <?= (int)$invoiceSettings['year_digits']===4?'selected':'' ?>>4</option></select></label>
+<label>Nummernstellen <input name="sequence_digits" type="number" min="3" max="8" value="<?= (int)$invoiceSettings['sequence_digits'] ?>" style="width:55px"></label>
+<p>Beispiel für 2027: <strong><?= $esc(BillingService::formatNumber($invoiceSettings['prefix'],2027,1,(int)$invoiceSettings['year_digits'],(int)$invoiceSettings['sequence_digits'])) ?></strong>. Die laufende Nummer beginnt pro Präfix und Ausstellungsjahr bei 1. Bereits ausgestellte Rechnungen bleiben unverändert.</p>
+</fieldset>
+<fieldset style="margin:12px 0;padding:12px">
+<legend>Automatischer E-Mail-Versand</legend>
+<input type="hidden" name="auto_send" value="0"><label><input type="checkbox" name="auto_send" value="1" <?= $invoiceSettings['auto_send']?'checked':'' ?>> Rechnungen automatisch nach der Ausstellung senden</label><br>
+<label>Feste Kopie-E-Mail <input type="email" name="copy_email" maxlength="254" value="<?= $esc($invoiceSettings['copy_email']) ?>"></label>
+<label><select name="copy_mode"><option value="bcc" <?= $invoiceSettings['copy_mode']==='bcc'?'selected':'' ?>>BCC (Blindkopie)</option><option value="cc" <?= $invoiceSettings['copy_mode']==='cc'?'selected':'' ?>>CC (sichtbare Kopie)</option></select></label>
+<p class="small-text gray">Rechnungen werden als PDF an den jeweiligen Benutzer gesendet. Die Kopie-Adresse erhält jede versendete Rechnung. Bereits versendete Rechnungen werden nicht erneut gesendet.</p>
+</fieldset>
+<button class="default-button">Speichern</button>
+</form>
+</details>
+<?php if ($this->legacyCancellations): ?><p class="red">Hinweis: <?= (int)$this->legacyCancellations ?> Alt-Stornos ohne gespeicherte Regel wurden nicht automatisch berechnet. Bitte manuell prüfen.</p><?php endif; ?>
+<?php if ($this->canIssue && $this->groups): ?>
+<form method="post" action="<?= $esc($url) ?>" style="margin:16px 0">
+<input type="hidden" name="token" value="<?= $esc($this->token) ?>"><input type="hidden" name="operation" value="issue-batch">
+<button class="default-button" onclick="return confirm('Alle abrechenbaren Rechnungen für diesen Monat verbindlich ausstellen<?= $invoiceSettings['auto_send']?' und per E-Mail versenden':'' ?>?')">Alle Rechnungen für diesen Monat erstellen<?= $invoiceSettings['auto_send']?' und versenden':'' ?></button>
+</form>
+<?php endif; ?>
+<?php if (!$this->groups): ?><p>Keine abrechenbaren Positionen in diesem Monat.</p><?php endif; ?>
+<?php foreach ($this->groups as $group): $invoice=$group['invoice']; ?>
+<div style="border:1px solid #ccc;padding:12px;margin:16px 0">
+<h2><?= $esc($group['name']) ?> – <?= $money($group['total_cents']) ?></h2>
+<?php if ($invoice): ?>
+<p>Rechnung <?= $esc(BillingService::number($invoice)) ?> · Bezahlt: <?= $money($invoice['paid_cents']) ?> · Offen: <?= $money((int)$invoice['total_cents']-(int)$invoice['paid_cents']) ?></p>
+<a class="default-button" href="<?= $esc($url.'&pdf='.$invoice['iid']) ?>">PDF herunterladen</a>
+<?php if (!$invoice['sent_at']): ?>
+<form style="display:inline" method="post" action="<?= $esc($url) ?>">
+<input type="hidden" name="token" value="<?= $esc($this->token) ?>"><input type="hidden" name="operation" value="send"><input type="hidden" name="iid" value="<?= (int)$invoice['iid'] ?>">
+<button class="default-button">Per E-Mail versenden</button>
+</form>
+<?php else: ?><span>Versendet: <?= $esc($invoice['sent_at']) ?></span><?php endif; ?>
+<?php if ((int)$invoice['total_cents']>(int)$invoice['paid_cents']): ?>
+<form method="post" action="<?= $esc($url) ?>" style="margin:8px 0">
+<input type="hidden" name="token" value="<?= $esc($this->token) ?>"><input type="hidden" name="operation" value="payment"><input type="hidden" name="iid" value="<?= (int)$invoice['iid'] ?>">
+<label>Zahlung <input name="amount" required value="<?= $esc(number_format(((int)$invoice['total_cents']-(int)$invoice['paid_cents'])/100,2,',','')) ?>" size="8"></label>
+<label>Vermerk <input name="reference"></label><button class="default-button">Zahlung erfassen</button>
+</form>
+<?php endif; ?>
+<?php elseif ($group['warnings']): ?><p class="red">Nicht fakturierbar: Bitte fehlende Preise prüfen.</p><ul><?php foreach ($group['warnings'] as $warning): ?><li><?= $esc($warning) ?></li><?php endforeach; ?></ul>
+<?php elseif ($this->canIssue): ?>
+<form method="post" action="<?= $esc($url) ?>">
+<input type="hidden" name="token" value="<?= $esc($this->token) ?>"><input type="hidden" name="operation" value="issue"><input type="hidden" name="uid" value="<?= (int)$group['uid'] ?>">
+<button class="default-button" onclick="return confirm('Rechnung verbindlich ausstellen?')">Rechnung ausstellen<?= $invoiceSettings['auto_send']?' und versenden':'' ?></button>
+</form>
+<?php else: ?><p>Vorschau – noch nicht fakturierbar.</p><?php endif; ?>
+<details><summary><?= count($group['items']) ?> Positionen</summary>
+<table class="bordered-table full-width">
+<tr><th>Datum</th><th>Leistung</th><th>Netto</th><th>USt</th><th>Brutto</th></tr>
+<?php foreach ($group['items'] as $item): ?>
+<tr><td><?= $esc($item['service_date']) ?></td><td><?= $esc($item['description']) ?></td><td><?= $money($item['net_cents']) ?></td><td><?= $money($item['tax_cents']) ?></td><td><?= $money($item['total_cents']) ?></td></tr>
+<?php endforeach; ?>
+</table></details>
+</div>
+<?php endforeach; ?>
+<p><strong>Gesamt: <?= $money(array_sum(array_column($this->groups,'total_cents'))) ?></strong></p>
+</div>

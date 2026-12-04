@@ -272,6 +272,41 @@ class EditForm extends Form
         ));
 
         $this->add(array(
+            'name' => 'cf-changeover',
+            'type' => 'Text',
+            'attributes' => array('style' => 'width:80px;', 'value' => '0'),
+            'options' => array('label' => 'Wechselpuffer bei Benutzerwechsel (Minuten)', 'notes' => '0 deaktiviert den Puffer. Administratoren sind ausgenommen.'),
+        ));
+
+        $this->add(array(
+            'name' => 'cf-cancel-free',
+            'type' => 'Text',
+            'attributes' => array('style' => 'width:80px;', 'value' => '48'),
+            'options' => array('label' => 'Kostenfreie Stornofrist (Stunden)'),
+        ));
+
+        $this->add(array(
+            'name' => 'cf-cancel-reduced',
+            'type' => 'Text',
+            'attributes' => array('style' => 'width:80px;', 'value' => '24'),
+            'options' => array('label' => 'Reduzierte Stornofrist (Stunden)'),
+        ));
+
+        $this->add(array(
+            'name' => 'cf-cancel-reduced-rate',
+            'type' => 'Text',
+            'attributes' => array('style' => 'width:80px;', 'value' => '0'),
+            'options' => array('label' => 'Reduzierte Stornogebühr (%)'),
+        ));
+
+        $this->add(array(
+            'name' => 'cf-cancel-late-rate',
+            'type' => 'Text',
+            'attributes' => array('style' => 'width:80px;', 'value' => '0'),
+            'options' => array('label' => 'Kurzfristige Stornogebühr (%)', 'notes' => '0 deaktiviert die Gebühr. Gebühren werden nur für nicht wiedervermietete Zeit berechnet.'),
+        ));
+
+        $this->add(array(
             'name' => 'cf-range-cancel',
             'type' => 'Text',
             'attributes' => array(
@@ -533,6 +568,36 @@ class EditForm extends Form
                             'message' => 'Please type a number here',
                         ),
                     ),
+                ),
+            ),
+            'cf-changeover' => array(
+                'validators' => array(
+                    array('name' => 'Digits'),
+                    array('name' => 'Between', 'options' => array('min' => 0, 'max' => 1440)),
+                ),
+            ),
+            'cf-cancel-free' => array(
+                'validators' => array(
+                    array('name' => 'Digits'),
+                    array('name' => 'Between', 'options' => array('min' => 0, 'max' => 8760)),
+                ),
+            ),
+            'cf-cancel-reduced' => array(
+                'validators' => array(
+                    array('name' => 'Digits'),
+                    array('name' => 'Between', 'options' => array('min' => 0, 'max' => 8760)),
+                ),
+            ),
+            'cf-cancel-reduced-rate' => array(
+                'validators' => array(
+                    array('name' => 'Digits'),
+                    array('name' => 'Between', 'options' => array('min' => 0, 'max' => 100)),
+                ),
+            ),
+            'cf-cancel-late-rate' => array(
+                'validators' => array(
+                    array('name' => 'Digits'),
+                    array('name' => 'Between', 'options' => array('min' => 0, 'max' => 100)),
                 ),
             ),
             'cf-range-cancel' => array(

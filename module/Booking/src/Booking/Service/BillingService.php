@@ -1,0 +1,349 @@
+<?php
+
+namespace Booking\Service;
+
+use DateTime;
+use PDO;
+use RuntimeException;
+use Zend\ServiceManager\ServiceLocatorInterface;
+
+class BillingService
+{
+    private PDO $db;
+    private $sm;
+
+    public function __construct(ServiceLocatorInterface $sm)
+    {
+        $this->sm = $sm;
+        $connection = $sm->get('Zend\Db\Adapter\Adapter')->getDriver()->getConnection();
+        $connection->connect();
+        $this->db = $connection->getResource();
+    }
+
+    private function rows(string $sql, array $params = []): array
+    {
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute($params);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    private function exec(string $sql, array $params = []): void
+    {
+        $stmt = $this->db->prepare($sql);
+        if (!$stmt->execute($params)) throw new RuntimeException('Abrechnung konnte nicht gespeichert werden.');
+    }
+
+    public static function interval(array $reservation): array
+    {
+        $start = new DateTime($reservation['date'].' '.$reservation['time_start']);
+        $time = $reservation['time_end'];
+        $end = new DateTime($reservation['date'].' '.(substr($time, 0, 5) === '00:00' ? '24:00:00' : $time));
+        return [$start, $end];
+    }
+
+    public static function feePercent(int $lead, int $free, int $reduced, int $reducedRate, int $lateRate): int
+    {
+        if ($lead >= $free * 3600) return 0;
+        return $lead >= $reduced * 3600 ? $reducedRate : $lateRate;
+    }
+
+    /** Only the union of replacement intervals counts, not their sum. */
+    public static function uncovered(int $start, int $end, array $intervals): int
+    {
+        $segments = [];
+        foreach ($intervals as [$a, $b]) {
+            $a = max($start, $a); $b = min($end, $b);
+            if ($a < $b) $segments[] = [$a, $b];
+        }
+        sort($segments);
+        $covered = 0; $cursor = $start;
+        foreach ($segments as [$a, $b]) {
+            if ($b > $cursor) $covered += $b - max($a, $cursor);
+            $cursor = max($cursor, $b);
+        }
+        return max(0, $end - $start - $covered);
+    }
+
+    private function pricing(array $booking, DateTime $start, DateTime $end): array
+    {
+        $square = $this->sm->get('Square\Manager\SquareManager')->get($booking['sid']);
+        $price = $this->sm->get('Square\Manager\SquarePricingManager')->getFinalPricingInRange(clone $start, clone $end, $square, $booking['quantity']);
+        if (!$price) return [];
+        return [['description' => $square->get('name'), 'price' => (int)$price['price'], 'rate' => (int)$price['rate']]];
+    }
+
+    /**
+     * Existing bills are authoritative. Allocate booking-level cents over reservation
+     * durations by cumulative rounding, including slices removed by cancellation.
+     */
+    private function lines(array $booking, DateTime $start, DateTime $end): array
+    {
+        $bills = $this->rows('SELECT bbid, description, price, rate, service_start, service_end FROM bs_bookings_bills WHERE bid=? ORDER BY bbid', [$booking['bid']]);
+        if (!$bills) return $this->pricing($booking, $start, $end);
+        $ranges = [];
+        foreach ($this->rows('SELECT date,time_start,time_end FROM bs_reservations WHERE bid=?', [$booking['bid']]) as $r) {
+            [$a,$b] = self::interval($r);
+            $ranges[] = [$a->getTimestamp(),$b->getTimestamp()];
+        }
+        foreach ($this->rows('SELECT starts_at,ends_at FROM bs_billing_cancellations WHERE bid=?', [$booking['bid']]) as $r) {
+            // Whole-booking cancellations retain their original reservation rows.
+            $ranges[] = [strtotime($r['starts_at']),strtotime($r['ends_at'])];
+        }
+        // Merge to avoid counting retained cancellation slices twice.
+        sort($ranges);
+        $merged = [];
+        foreach ($ranges as [$a,$b]) {
+            $last = count($merged)-1;
+            if ($last >= 0 && $a <= $merged[$last][1]) $merged[$last][1] = max($b,$merged[$last][1]);
+            else $merged[] = [$a,$b];
+        }
+        $total=0; $before=0; $length=0;
+        foreach ($merged as [$a,$b]) {
+            $total += max(0,$b-$a);
+            $before += max(0,min($b,$start->getTimestamp())-$a);
+            $length += max(0,min($b,$end->getTimestamp())-max($a,$start->getTimestamp()));
+        }
+        if (!$total || !$length) return [];
+        $allocated = [];
+        foreach ($bills as $bill) {
+            $amount = (int)$bill['price'];
+            if ($bill['service_start'] && $bill['service_end']) {
+                $a=strtotime($bill['service_start']); $b=strtotime($bill['service_end']);
+                $x=max($a,$start->getTimestamp()); $y=min($b,$end->getTimestamp());
+                if ($x >= $y || $b <= $a) continue;
+                $bill['price']=(int)round($amount*($y-$a)/($b-$a))-(int)round($amount*($x-$a)/($b-$a));
+            } else {
+                $bill['price']=(int)round($amount*($before+$length)/$total)-(int)round($amount*$before/$total);
+            }
+            $allocated[]=$bill;
+        }
+        return $allocated;
+    }
+
+    /** Capture the price and policy before a reservation is changed or deleted. */
+    public function recordCancellation(int $bid, ?int $rid = null, ?DateTime $start = null, ?DateTime $end = null): void
+    {
+        $booking = $this->rows('SELECT * FROM bs_bookings WHERE bid=?',[$bid])[0] ?? null;
+        if (!$booking || $booking['status'] === 'cancelled') return;
+        $square = $this->sm->get('Square\Manager\SquareManager')->get($booking['sid']);
+        $now = new DateTime();
+        $rows = $this->rows('SELECT * FROM bs_reservations WHERE bid=?'.($rid !== null ? ' AND rid=?' : ''),$rid !== null ? [$bid,$rid] : [$bid]);
+        foreach ($rows as $r) {
+            [$a,$b] = self::interval($r);
+            $a = $start ? max($a,$start) : $a;
+            $b = $end ? min($b,$end) : $b;
+            if ($a >= $b) continue;
+            $fee = self::feePercent($a->getTimestamp()-$now->getTimestamp(), (int)$square->getMeta('billing.cancel.free-hours',48), (int)$square->getMeta('billing.cancel.reduced-hours',24), (int)$square->getMeta('billing.cancel.reduced-rate',0), (int)$square->getMeta('billing.cancel.late-rate',0));
+            if ($b <= $now) $fee = 100; // completed usage remains billable after a series is cancelled
+            if ($booking['status_billing'] !== 'pending') $fee = 0;
+            $this->exec('INSERT IGNORE INTO bs_billing_cancellations (bid,rid,uid,sid,starts_at,ends_at,cancelled_at,fee_percent,original_lines) VALUES (?,?,?,?,?,?,?,?,?)',
+                [$bid,$r['rid'],$booking['uid'],$booking['sid'],$a->format('Y-m-d H:i:s'),$b->format('Y-m-d H:i:s'),$now->format('Y-m-d H:i:s'),$fee,json_encode($this->lines($booking,$a,$b),JSON_THROW_ON_ERROR)]);
+        }
+    }
+
+    private function item(string $source, string $date, string $description, int $gross, int $rate): array
+    {
+        $net = (int) round($gross * 100 / (100 + $rate));
+        return ['source_key'=>$source,'service_date'=>$date,'description'=>$description,'total_cents'=>$gross,
+            'net_cents'=>$net,'tax_cents'=>$gross-$net,'vat_rate'=>$rate];
+    }
+
+    public static function month(string $period): DateTime
+    {
+        $date = DateTime::createFromFormat('!Y-m', $period);
+        if (!$date || $date->format('Y-m') !== $period) throw new RuntimeException('Ungültiger Abrechnungsmonat.');
+        return $date;
+    }
+
+    public function preview(string $period): array
+    {
+        $start = self::month($period); $end = (clone $start)->modify('+1 month');
+        $from=$start->format('Y-m-d'); $to=$end->format('Y-m-d');
+        $result=[]; $warnings=[];
+        $rows=$this->rows("SELECT r.*, b.uid,b.sid,b.status,b.status_billing,b.quantity,b.visibility,u.alias FROM bs_reservations r JOIN bs_bookings b ON b.bid=r.bid JOIN bs_users u ON u.uid=b.uid WHERE r.date>=? AND r.date<? AND b.status<>'cancelled' AND b.status_billing='pending' ORDER BY r.date,r.time_start,r.rid",[$from,$to]);
+        foreach ($rows as $row) {
+            [$a,$b]=self::interval($row);
+            $lines=$this->lines($row,$a,$b);
+            if (!$lines) { $warnings[$row['uid']][]=$row['date'].' '.$row['time_start'].' – Buchung #'.$row['bid'].' ohne eindeutige Preisposition'; $result[$row['uid']] ??= []; }
+            foreach ($lines as $i=>$line) {
+                $result[$row['uid']][]=$this->item('r:'.$row['rid'].':'.($line['bbid']??('fallback-'.$i)),$row['date'],
+                    $a->format('H:i').'–'.$b->format('H:i').' '.$line['description'],(int)$line['price'],(int)$line['rate']);
+            }
+        }
+        foreach ($this->rows('SELECT * FROM bs_billing_cancellations WHERE starts_at>=? AND starts_at<? ORDER BY starts_at,cid',[$from,$to]) as $row) {
+            $a=strtotime($row['starts_at']); $b=strtotime($row['ends_at']);
+            if ($b>time() || !$row['fee_percent']) continue;
+            $completed = strtotime($row['cancelled_at']) >= $b;
+            $replacement=[];
+            foreach ($this->rows("SELECT r.date,r.time_start,r.time_end FROM bs_reservations r JOIN bs_bookings b ON b.bid=r.bid WHERE b.sid=? AND b.bid<>? AND b.uid<>? AND b.status<>'cancelled' AND COALESCE(r.booked_at,b.created)>=? AND r.date>=? AND r.date<=?",[$row['sid'],$row['bid'],$row['uid'],$row['cancelled_at'],date('Y-m-d',$a),date('Y-m-d',$b)]) as $r) {
+                [$x,$y]=self::interval($r); $replacement[]=[$x->getTimestamp(),$y->getTimestamp()];
+            }
+            $uncovered=$completed ? $b-$a : self::uncovered($a,$b,$replacement);
+            $original=json_decode($row['original_lines'],true,512,JSON_THROW_ON_ERROR);
+            if ($uncovered && !$original) {
+                $warnings[$row['uid']][]='Storno #'.$row['cid'].' ohne ursprüngliche Preisposition';
+                $result[$row['uid']] ??= [];
+            }
+            foreach ($original as $i=>$line) {
+                $cost=(int)round((int)$line['price']*$row['fee_percent']/100*$uncovered/max(1,$b-$a));
+                if ($cost) $result[$row['uid']][]=$this->item('c:'.$row['cid'].':'.$i,date('Y-m-d',$a),($completed ? 'Raumnutzung ' : 'Stornogebühr '.$row['fee_percent'].'% ('.round($uncovered/60).' Min.) ').$line['description'],$cost,(int)$line['rate']);
+            }
+        }
+        $existing = array_column($this->rows('SELECT * FROM bs_invoices WHERE period=?',[$from]),null,'uid');
+        foreach ($result as $uid=>$items) {
+            $user = $this->sm->get('User\Manager\UserManager')->get($uid,false);
+            $result[$uid]=['uid'=>$uid,'name'=>$user ? $user->get('alias') : '#'.$uid,'items'=>$items,
+                'total_cents'=>array_sum(array_column($items,'total_cents')),'invoice'=>$existing[$uid]??null,'warnings'=>$warnings[$uid]??[]];
+        }
+        // Retain issued invoices even if a booking was subsequently modified.
+        foreach ($existing as $uid=>$invoice) {
+            $snapshot=json_decode($invoice['snapshot'],true);
+            $result[$uid]=['uid'=>$uid,'name'=>$snapshot['recipient']['name'],'items'=>$this->items($invoice['iid']),'total_cents'=>(int)$invoice['total_cents'],'invoice'=>$invoice,'warnings'=>[]];
+        }
+        return $result;
+    }
+
+    public function invoiceSettings(): array
+    {
+        return $this->rows('SELECT * FROM bs_invoice_settings WHERE id=1')[0] ?? [
+            'prefix'=>'TH-', 'year_digits'=>2, 'sequence_digits'=>3, 'logo'=>null,
+            'auto_send'=>0, 'copy_email'=>'', 'copy_mode'=>'bcc',
+        ];
+    }
+
+    public function saveInvoiceSettings(array $input, ?string $logo = null): void
+    {
+        $prefix=strtoupper(trim((string)($input['prefix']??'')));
+        $year=(int)($input['year_digits']??0);
+        $digits=(int)($input['sequence_digits']??0);
+        $email=trim((string)($input['copy_email']??''));
+        $mode=(string)($input['copy_mode']??'bcc');
+        if (!preg_match('/^[A-Z0-9_-]{0,32}$/D',$prefix) || !in_array($year,[2,4],true) || $digits<3 || $digits>8) {
+            throw new RuntimeException('Ungültiger Rechnungskreis. Präfix: A–Z, Zahlen, - oder _; Jahr: 2 oder 4 Stellen; Nummer: 3–8 Stellen.');
+        }
+        if (($email!=='' && !filter_var($email,FILTER_VALIDATE_EMAIL)) || !in_array($mode,['cc','bcc'],true)) {
+            throw new RuntimeException('Ungültige CC/BCC-Adresse oder Kopie-Einstellung.');
+        }
+        if ($logo!==null && $logo!=='') InvoiceLogo::decode($logo);
+        $auto=!empty($input['auto_send'])?1:0;
+        // A null logo means retain the current image; an empty logo means remove.
+        $this->exec('INSERT INTO bs_invoice_settings (id,prefix,year_digits,sequence_digits,logo,auto_send,copy_email,copy_mode) VALUES (1,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE prefix=VALUES(prefix),year_digits=VALUES(year_digits),sequence_digits=VALUES(sequence_digits),logo=IF(?=1,VALUES(logo),logo),auto_send=VALUES(auto_send),copy_email=VALUES(copy_email),copy_mode=VALUES(copy_mode)',
+            [$prefix,$year,$digits,$logo===''?null:$logo,$auto,$email,$mode,$logo!==null?1:0]);
+    }
+
+    public static function formatNumber(string $prefix,int $year,int $sequence,int $yearDigits=2,int $sequenceDigits=3): string
+    {
+        return $prefix.substr((string)$year,-$yearDigits).str_pad((string)$sequence,$sequenceDigits,'0',STR_PAD_LEFT);
+    }
+
+    private function nextInvoiceNumber(array $settings, int $year): string
+    {
+        // The counter row is locked by the upsert until the invoice commits.
+        $prefix=$settings['prefix'];
+        $this->exec('INSERT INTO bs_invoice_sequences (prefix,invoice_year,last_number) VALUES (?,?,1) ON DUPLICATE KEY UPDATE last_number=last_number+1',[$prefix,$year]);
+        $sequence=(int)$this->rows('SELECT last_number FROM bs_invoice_sequences WHERE prefix=? AND invoice_year=?',[$prefix,$year])[0]['last_number'];
+        return self::formatNumber($prefix,$year,$sequence,(int)$settings['year_digits'],(int)$settings['sequence_digits']);
+    }
+
+    public function issueBatch(string $period): array
+    {
+        if ((clone self::month($period))->modify('+1 month') > new DateTime()) throw new RuntimeException('Nur abgeschlossene Monate können abgerechnet werden.');
+        $result=['created'=>0,'existing'=>0,'sent'=>0,'errors'=>[]];
+        $settings=$this->invoiceSettings();
+        foreach ($this->preview($period) as $uid=>$group) {
+            try {
+                $id=$this->issue($period,(int)$uid);
+                $result[$group['invoice']?'existing':'created']++;
+                if ($settings['auto_send'] && $this->sendInvoice($id)) $result['sent']++;
+            } catch (\Throwable $e) {
+                $result['errors'][]=$group['name'].': '.$e->getMessage();
+            }
+        }
+        return $result;
+    }
+
+    /** Return false for invoices already sent. Delivery failures leave the invoice retryable. */
+    public function sendInvoice(int $iid): bool
+    {
+        $this->db->beginTransaction();
+        try {
+            $this->rows('SELECT iid FROM bs_invoices WHERE iid=? FOR UPDATE',[$iid]);
+            $invoice=$this->invoice($iid);
+            if ($invoice['sent_at']) { $this->db->commit(); return false; }
+            $snapshot=json_decode($invoice['snapshot'],true,512,JSON_THROW_ON_ERROR);
+            $number=self::number($invoice);
+            $settings=$this->invoiceSettings();
+            if (!filter_var($snapshot['recipient']['email'],FILTER_VALIDATE_EMAIL)) throw new RuntimeException('Keine gültige Empfänger-E-Mail hinterlegt.');
+            $from=$this->sm->get('Base\Manager\ConfigManager')->need('mail.address');
+            $copies=$settings['copy_email']?[$settings['copy_mode']=>$settings['copy_email']]:[];
+            $this->sm->get('Base\Service\MailService')->sendPlain($from,$snapshot['issuer']['name'],$snapshot['issuer']['email'],null,$snapshot['recipient']['email'],$snapshot['recipient']['name'],'Rechnung '.$number,'Anbei Ihre Rechnung '.$number.'.',[
+                ['name'=>$number.'.pdf','type'=>'application/pdf','content'=>InvoicePdf::render($invoice,$this->items($iid))]
+            ],$copies);
+            $this->markSent($iid);
+            $this->db->commit();
+            return true;
+        } catch (\Throwable $e) { if ($this->db->inTransaction()) $this->db->rollBack(); throw $e; }
+    }
+
+    public function issue(string $period, int $uid): int
+    {
+        $date=self::month($period);
+        if ((clone $date)->modify('+1 month') > new DateTime()) throw new RuntimeException('Nur abgeschlossene Monate können abgerechnet werden.');
+        $this->db->beginTransaction();
+        try {
+            $existing=$this->rows('SELECT iid FROM bs_invoices WHERE period=? AND uid=? FOR UPDATE',[$date->format('Y-m-d'),$uid]);
+            if ($existing) { $this->db->commit(); return (int)$existing[0]['iid']; }
+            $group=$this->preview($period)[$uid]??null;
+            if (!$group || !$group['items']) throw new RuntimeException('Keine abrechenbaren Positionen.');
+            if ($group['warnings']) throw new RuntimeException('Bitte zuerst fehlende Preispositionen klären.');
+            $user=$this->sm->get('User\Manager\UserManager')->get($uid);
+            $options=$this->sm->get('Base\Manager\OptionManager');
+            $snapshot=['recipient'=>['name'=>$user->get('alias'),'email'=>$user->get('email'),'address'=>trim($user->getMeta('street','')."\n".$user->getMeta('zip','').' '.$user->getMeta('city',''))],
+                'issuer'=>['name'=>$options->get('client.name.full',''),'address'=>$options->get('billing.issuer.address',''),'vat_id'=>$options->get('billing.issuer.vat-id',''),'email'=>$options->get('client.contact.email',''),'payment'=>$options->get('billing.issuer.payment',''),'tax_note'=>$options->get('billing.issuer.tax-note','')]];
+            if (!$snapshot['issuer']['name'] || !$snapshot['issuer']['address'] || !$snapshot['recipient']['name'] || !$snapshot['recipient']['address']) throw new RuntimeException('Bitte vollständige Rechnungssteller- und Empfängeradresse hinterlegen.');
+            $settings=$this->invoiceSettings();
+            $issuedAt=new DateTime();
+            $number=$this->nextInvoiceNumber($settings,(int)$issuedAt->format('Y'));
+            $snapshot['logo']=$settings['logo']?base64_encode($settings['logo']):null;
+            $currency=$this->sm->get('Base\Manager\ConfigManager')->get('i18n.currency','EUR');
+            $net=array_sum(array_column($group['items'],'net_cents')); $tax=array_sum(array_column($group['items'],'tax_cents'));
+            $this->exec('INSERT INTO bs_invoices (invoice_number,uid,period,issued_at,currency,net_cents,tax_cents,total_cents,snapshot) VALUES (?,?,?,?,?,?,?,?,?)',
+                [$number,$uid,$date->format('Y-m-d'),$issuedAt->format('Y-m-d H:i:s'),$currency,$net,$tax,$net+$tax,json_encode($snapshot,JSON_THROW_ON_ERROR)]);
+            $id=(int)$this->db->lastInsertId();
+            foreach ($group['items'] as $item) $this->exec('INSERT INTO bs_invoice_items (iid,description,service_date,net_cents,tax_cents,total_cents,vat_rate,source_key) VALUES (?,?,?,?,?,?,?,?)',
+                [$id,$item['description'],$item['service_date'],$item['net_cents'],$item['tax_cents'],$item['total_cents'],$item['vat_rate'],$item['source_key']]);
+            $this->db->commit();
+            return $id;
+        } catch (\Throwable $e) { if($this->db->inTransaction()) $this->db->rollBack(); throw $e; }
+    }
+
+    public function legacyCancellations(string $period): int
+    {
+        $start=self::month($period); $end=(clone $start)->modify('+1 month');
+        return (int)$this->rows("SELECT COUNT(*) AS n FROM bs_reservations r JOIN bs_bookings b ON b.bid=r.bid WHERE r.date>=? AND r.date<? AND b.status='cancelled' AND NOT EXISTS (SELECT 1 FROM bs_billing_cancellations c WHERE c.bid=b.bid AND c.rid=r.rid)",[$start->format('Y-m-d'),$end->format('Y-m-d')])[0]['n'];
+    }
+
+    public function items(int $iid): array { return $this->rows('SELECT * FROM bs_invoice_items WHERE iid=? ORDER BY service_date,id',[$iid]); }
+    public function invoices(int $uid): array { return $this->rows('SELECT i.*, COALESCE((SELECT SUM(amount_cents) FROM bs_invoice_payments p WHERE p.iid=i.iid),0) paid_cents FROM bs_invoices i WHERE uid=? ORDER BY period DESC',[$uid]); }
+    public function invoice(int $iid): array
+    {
+        $row=$this->rows('SELECT i.*, COALESCE((SELECT SUM(amount_cents) FROM bs_invoice_payments p WHERE p.iid=i.iid),0) paid_cents FROM bs_invoices i WHERE iid=?',[$iid])[0]??null;
+        if (!$row) throw new RuntimeException('Rechnung nicht gefunden.');
+        return $row;
+    }
+    public function payment(int $iid,int $amount,string $reference): void
+    {
+        if ($amount<=0) throw new RuntimeException('Ungültiger Zahlungsbetrag.');
+        $this->db->beginTransaction();
+        try {
+            $this->rows('SELECT iid FROM bs_invoices WHERE iid=? FOR UPDATE',[$iid]);
+            $invoice=$this->invoice($iid);
+            if ($amount > (int)$invoice['total_cents']-(int)$invoice['paid_cents']) throw new RuntimeException('Zahlung übersteigt offenen Betrag.');
+            $this->exec('INSERT INTO bs_invoice_payments (iid,paid_at,amount_cents,reference) VALUES (?,?,?,?)',[$iid,date('Y-m-d H:i:s'),$amount,mb_substr($reference,0,255)]);
+            $this->db->commit();
+        } catch (\Throwable $e) { $this->db->rollBack(); throw $e; }
+    }
+    public function markSent(int $iid): void { $this->exec('UPDATE bs_invoices SET sent_at=? WHERE iid=?',[date('Y-m-d H:i:s'),$iid]); }
+    public static function number(array $invoice): string { return $invoice['invoice_number'] ?? ('R-'.substr($invoice['issued_at'],0,4).'-'.str_pad((string)$invoice['iid'],6,'0',STR_PAD_LEFT)); }
+    public static function money(int $cents): string { return number_format($cents/100,2,',','.'); }
+}

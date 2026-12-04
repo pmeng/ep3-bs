@@ -38,8 +38,13 @@ if ($square->need('status') == 'readonly') {
 
         echo '</p>';
     } else {
-        echo '<p class="gray">' . sprintf($this->t('You can %slogin%s or %sregister%s, %s to book this %s'),
-            '<a href="' . $this->url('user/login') . '">', '</a>', '<a href="' . $this->url('user/registration') . '">', '</a>', '<br>', $squareType) . '.</p>';
+        if ($this->option('service.user.registration', 'false') === 'true') {
+            echo '<p class="gray">' . sprintf($this->t('You can %slogin%s or %sregister%s, %s to book this %s'),
+                '<a href="' . $this->url('user/login') . '">', '</a>', '<a href="' . $this->url('user/registration') . '">', '</a>', '<br>', $squareType) . '.</p>';
+        } else {
+            echo '<p class="gray">' . sprintf($this->t('Please %ssign in%s with your existing account to book this %s.'),
+                '<a href="' . $this->url('user/login') . '">', '</a>', $squareType) . '</p>';
+        }
     }
 
     echo $this->squarePricingHints($this->dateStart, $this->dateEnd, $square);

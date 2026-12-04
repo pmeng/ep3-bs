@@ -257,7 +257,7 @@ class BookingController extends AbstractActionController
 
     public function editRangeAction()
     {
-        $this->authorize('admin.booking, calendar.create-subscription-bookings + calendar.cancel-subscription-bookings');
+        $actor = $this->authorize('admin.booking, calendar.create-subscription-bookings + calendar.cancel-subscription-bookings');
 
         $serviceManager = @$this->getServiceLocator();
         $bookingManager = $serviceManager->get('Booking\Manager\BookingManager');
@@ -286,17 +286,32 @@ class BookingController extends AbstractActionController
                 if ($editTimeRangeForm->isValid()) {
                     $data = $editTimeRangeForm->getData();
 
-                    $res = $db->query(
-                        sprintf('UPDATE %s SET time_start = "%s", time_end = "%s" WHERE bid = %s AND time_start = "%s" AND time_end = "%s"',
-                            ReservationTable::NAME,
-                            $data['bf-time-start'], $data['bf-time-end'], $bid, $booking->needMeta('time_start'), $booking->needMeta('time_end')),
-                        Adapter::QUERY_MODE_EXECUTE);
+                    $connection = $db->getDriver()->getConnection();
+                    $connection->beginTransaction();
+                    try {
+                        $res = $db->query(
+                            sprintf('UPDATE %s SET time_start = "%s", time_end = "%s", booked_at=NOW() WHERE bid = %s AND time_start = "%s" AND time_end = "%s"',
+                                ReservationTable::NAME,
+                                $data['bf-time-start'], $data['bf-time-end'], $bid, $booking->needMeta('time_start'), $booking->needMeta('time_end')),
+                            Adapter::QUERY_MODE_EXECUTE);
 
-                    if ($res->getAffectedRows() > 0) {
-                        $booking->setMeta('time_start', $data['bf-time-start']);
-                        $booking->setMeta('time_end', $data['bf-time-end']);
+                        if ($res->getAffectedRows() > 0) {
+                            $booking->setMeta('time_start', $data['bf-time-start']);
+                            $booking->setMeta('time_end', $data['bf-time-end']);
 
-                        $bookingManager->save($booking);
+                            $bookingManager->save($booking);
+                        }
+                        if ($actor->get('status') !== 'admin') {
+                            $square = $serviceManager->get('Square\Manager\SquareManager')->get($booking->need('sid'));
+                            foreach ($reservationManager->getBy(['bid'=>$bid]) as $current) {
+                                [$start,$end] = \Booking\Service\BillingService::interval(['date'=>$current->need('date'),'time_start'=>$current->need('time_start'),'time_end'=>$current->need('time_end')]);
+                                if (\Square\Service\Changeover::hasConflict($reservationManager,$bookingManager,$square,$booking->need('uid'),$start,$end)) throw new \RuntimeException('Wechselpuffer erforderlich.');
+                            }
+                        }
+                        $connection->commit();
+                    } catch (\Throwable $e) {
+                        $connection->rollback();
+                        throw $e;
                     }
 
                     $this->flashMessenger()->addSuccessMessage('Booking has been saved');
@@ -313,20 +328,35 @@ class BookingController extends AbstractActionController
                     $dateEnd = new \DateTime($data['bf-date-end']);
                     $repeat = $data['bf-repeat'];
 
-                    $res = $db->query(
-                        sprintf('DELETE FROM %s WHERE bid = %s',
-                            ReservationTable::NAME, $bid),
-                        Adapter::QUERY_MODE_EXECUTE);
+                    $connection = $db->getDriver()->getConnection();
+                    $connection->beginTransaction();
+                    try {
+                        $res = $db->query(
+                            sprintf('DELETE FROM %s WHERE bid = %s',
+                                ReservationTable::NAME, $bid),
+                            Adapter::QUERY_MODE_EXECUTE);
 
-                    if ($res->getAffectedRows() > 0) {
-                        $reservationManager->createByRange($booking, $dateStart, $dateEnd,
-                            $booking->needMeta('time_start'), $booking->needMeta('time_end'), $repeat);
+                        if ($res->getAffectedRows() > 0) {
+                            $reservationManager->createByRange($booking, $dateStart, $dateEnd,
+                                $booking->needMeta('time_start'), $booking->needMeta('time_end'), $repeat);
 
-                        $booking->setMeta('date_start', $dateStart->format('Y-m-d'));
-                        $booking->setMeta('date_end', $dateEnd->format('Y-m-d'));
-                        $booking->setMeta('repeat', $repeat);
+                            $booking->setMeta('date_start', $dateStart->format('Y-m-d'));
+                            $booking->setMeta('date_end', $dateEnd->format('Y-m-d'));
+                            $booking->setMeta('repeat', $repeat);
 
-                        $bookingManager->save($booking);
+                            $bookingManager->save($booking);
+                        }
+                        if ($actor->get('status') !== 'admin') {
+                            $square = $serviceManager->get('Square\Manager\SquareManager')->get($booking->need('sid'));
+                            foreach ($reservationManager->getBy(['bid'=>$bid]) as $current) {
+                                [$start,$end] = \Booking\Service\BillingService::interval(['date'=>$current->need('date'),'time_start'=>$current->need('time_start'),'time_end'=>$current->need('time_end')]);
+                                if (\Square\Service\Changeover::hasConflict($reservationManager,$bookingManager,$square,$booking->need('uid'),$start,$end)) throw new \RuntimeException('Wechselpuffer erforderlich.');
+                            }
+                        }
+                        $connection->commit();
+                    } catch (\Throwable $e) {
+                        $connection->rollback();
+                        throw $e;
                     }
 
                     $this->flashMessenger()->addSuccessMessage('Booking has been saved');
@@ -381,7 +411,8 @@ class BookingController extends AbstractActionController
                 break;
         }
 
-        if ($this->params()->fromQuery('confirmed') == 'true') {
+        if ($this->params()->fromQuery('confirmed') == 'true' && $this->getRequest()->isPost()) {
+            \Booking\Service\CancellationConfirmation::validate($this->params()->fromPost('cancel-token'));
 
             if ($editMode == 'reservation') {
                 $this->authorize(['calendar.delete-single-bookings', 'calendar.delete-subscription-bookings']);
@@ -394,10 +425,19 @@ class BookingController extends AbstractActionController
                 if ($this->params()->fromQuery('cancel') == 'true') {
                     $this->authorize(['calendar.cancel-single-bookings', 'calendar.cancel-subscription-bookings']);
 
-                    $booking->set('status', 'cancelled');
-                    $booking->setMeta('cancellor', $sessionUser->get('alias'));
-                    $booking->setMeta('cancelled', date('Y-m-d H:i:s'));
-                    $bookingManager->save($booking);
+                    $connection = $serviceManager->get('Zend\Db\Adapter\Adapter')->getDriver()->getConnection();
+                    $connection->beginTransaction();
+                    try {
+                        (new \Booking\Service\BillingService($serviceManager))->recordCancellation((int) $booking->need('bid'));
+                        $booking->set('status', 'cancelled');
+                        $booking->setMeta('cancellor', $sessionUser->get('alias'));
+                        $booking->setMeta('cancelled', date('Y-m-d H:i:s'));
+                        $bookingManager->save($booking);
+                        $connection->commit();
+                    } catch (\Throwable $e) {
+                        $connection->rollback();
+                        throw $e;
+                    }
 
                     $this->flashMessenger()->addSuccessMessage('Booking has been cancelled');
                 } else {
@@ -420,6 +460,7 @@ class BookingController extends AbstractActionController
 
         return $this->ajaxViewModel(array(
             'rid' => $rid,
+            'cancelToken' => \Booking\Service\CancellationConfirmation::token(),
         ), null, $template);
     }
 
@@ -458,6 +499,10 @@ class BookingController extends AbstractActionController
             $create = $this->params()->fromQuery('create');
 
             if ($create == 'default-bill') {
+                if ($bills) {
+                    $this->flashMessenger()->addErrorMessage('Bitte vorhandene Abrechnungspositionen prüfen; automatische Neuerstellung ist nur ohne vorhandene Positionen möglich.');
+                    return $this->redirect()->toRoute('backend/booking/bills', ['bid'=>$bid]);
+                }
                 $reservationManager = $serviceManager->get('Booking\Manager\ReservationManager');
                 $squareManager = $serviceManager->get('Square\Manager\SquareManager');
                 $squarePricingManager = $serviceManager->get('Square\Manager\SquarePricingManager');
@@ -490,7 +535,9 @@ class BookingController extends AbstractActionController
                             'time' => $pricing['seconds'],
                             'price' => $pricing['price'],
                             'rate' => $pricing['rate'],
-                            'gross' => $pricing['gross'],
+                            'gross' => 1,
+                            'service_start' => $dateTimeStart->format('Y-m-d H:i:s'),
+                            'service_end' => $dateTimeEnd->format('Y-m-d H:i:s'),
                         )));
 
                         $created = true;
@@ -558,7 +605,7 @@ class BookingController extends AbstractActionController
 
                 $price = $this->params()->fromPost('ebf-' . $bbid . '-price');
 
-                if ($price && is_numeric($price)) {
+                if (is_numeric($price)) {
                     $bill->set('price', $price);
                 }
 
@@ -570,7 +617,7 @@ class BookingController extends AbstractActionController
                     $bill->set('rate', $vatRate);
                 }
 
-                if ($description && $price && is_numeric($vatRate) && is_numeric($vatGross)) {
+                if ($description && is_numeric($price) && is_numeric($vatRate) && is_numeric($vatGross)) {
                     $bookingBillManager->save($bill);
                 }
             }

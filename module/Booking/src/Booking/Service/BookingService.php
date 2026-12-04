@@ -59,6 +59,14 @@ class BookingService extends AbstractService
 
         try {
 
+            if ($user->get('status') !== 'admin' && (int) $square->getMeta('billing.changeover', 0) > 0) {
+                $lock = $this->connection->getResource()->prepare('SELECT sid FROM bs_squares WHERE sid = ? FOR UPDATE');
+                $lock->execute([$square->need('sid')]);
+                if (\Square\Service\Changeover::hasConflict($this->reservationManager, $this->bookingManager, $square, $user->need('uid'), $dateTimeStart, $dateTimeEnd)) {
+                    throw new RuntimeException('Zwischen Buchungen unterschiedlicher Benutzer ist ein Wechselpuffer erforderlich.');
+                }
+            }
+
             $booking = new Booking(array(
                 'uid' => $user->need('uid'),
                 'sid' => $square->need('sid'),
@@ -74,29 +82,21 @@ class BookingService extends AbstractService
 
             $booking->setExtra('reservations', $reservations);
 
-            $pricing = $this->squarePricingManager->getFinalPricingInRange($dateTimeStart, $dateTimeEnd, $square, $quantity);
-
-            if ($pricing) {
-                $squareType = $this->optionManager->need('subject.square.type');
-                $squareName = $this->t($square->need('name'));
-
-                /** @var $dateRangeHelper DateRange  */
+            foreach ($reservations as $reservation) {
+                [$start, $end] = BillingService::interval([
+                    'date' => $reservation->need('date'),
+                    'time_start' => $reservation->need('time_start'),
+                    'time_end' => $reservation->need('time_end'),
+                ]);
+                $pricing = $this->squarePricingManager->getFinalPricingInRange(clone $start, clone $end, $square, $quantity);
+                if (!$pricing) continue;
                 $dateRangeHelper = $this->viewHelperManager->get('DateRange');
-
-                $description = sprintf('%s %s, %s',
-                    $squareType, $squareName,
-                    $dateRangeHelper($dateTimeStart, $dateTimeEnd));
-
-                $bookingBill = new Bill(array(
-                    'description' => $description,
-                    'quantity' => $quantity,
-                    'time' => $pricing['seconds'],
-                    'price' => $pricing['price'],
-                    'rate' => $pricing['rate'],
-                    'gross' => $pricing['gross'],
-                ));
-
-                array_unshift($bills, $bookingBill);
+                $description = sprintf('%s %s, %s', $this->optionManager->need('subject.square.type'), $this->t($square->need('name')), $dateRangeHelper($start,$end));
+                array_unshift($bills, new Bill([
+                    'description'=>$description,'quantity'=>$quantity,'time'=>$pricing['seconds'],
+                    'price'=>$pricing['price'],'rate'=>$pricing['rate'],'gross'=>1,
+                    'service_start'=>$start->format('Y-m-d H:i:s'),'service_end'=>$end->format('Y-m-d H:i:s'),
+                ]));
             }
 
             if ($bills) {
@@ -111,7 +111,7 @@ class BookingService extends AbstractService
 
                     $this->billManager->save($bill);
 
-                    $extraBills[$bill->need('bid')] = $bill;
+                    $extraBills[$bill->need('bbid')] = $bill;
                 }
 
                 $booking->setExtra('bills', $extraBills);
@@ -137,6 +137,10 @@ class BookingService extends AbstractService
 
     public function cancelSingle(Booking $booking)
     {
+        if ($booking->get('status') === 'cancelled') {
+            return $booking;
+        }
+        $booking->setMeta('cancelled', date('Y-m-d H:i:s'));
         $booking->set('status', 'cancelled');
 
         $this->bookingManager->save($booking);

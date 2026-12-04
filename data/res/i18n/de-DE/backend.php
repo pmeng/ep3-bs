@@ -162,6 +162,10 @@ return [
 
     'Price' => 'Preis',
     'Price per item' => 'Preis pro Stück',
+    'Billing unit' => 'Abrechnungseinheit',
+    'Price per selected billing unit' => 'Preis pro gewählter Abrechnungseinheit',
+    'Hourly equipment is selected by checkbox and charged for the booked duration.' => 'Stundenbasierte Zusatzausstattung wird angehakt und für die gebuchte Dauer verrechnet.',
+    'per hour' => 'pro Stunde',
 
     'All %s' => 'Alle %s',
     'All squares' => 'Alle Plätze',
@@ -219,6 +223,8 @@ return [
     'This message optionally appears in maintenance mode' => 'Diese Nachricht erscheint optional im Wartungsmodus',
     'This message optionally appears when registration is disabled' => 'Diese Nachricht erscheint optional bei deaktivierter Registrierung',
 
+    'Self-registration' => 'Selbstregistrierung',
+    'When disabled, accounts can only be created in the administration area; existing users can still sign in.' => 'Bei Deaktivierung werden Konten ausschließlich über die Verwaltung angelegt. Bestehende Benutzer können sich weiterhin anmelden.',
     'Sets if new users are allowed to register' => 'Legt fest, ob sich neue Besucher registrieren,<br>also ein eigenes Konto anlegen dürfen',
 
     'Immediately' => 'Sofort',

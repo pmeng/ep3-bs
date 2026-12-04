@@ -58,7 +58,7 @@ $this->setup(array(
 
                     <?php if ($bill->get('time')): ?>
                         <td><?= $this->prettyTime($bill->get('time')) ?></td>
-                        <td><?= $this->numberFormat($bill->get('quantity')) . ' ' . $squareUnit ?></td>
+                        <td><?= $bill->get('quantity') !== null ? $this->numberFormat($bill->get('quantity')) . ' ' . $squareUnit : '' ?></td>
                     <?php else: ?>
                         <td colspan="2"><?= sprintf($this->t('%s items'), $bill->get('quantity')) ?></td>
                     <?php endif; ?>

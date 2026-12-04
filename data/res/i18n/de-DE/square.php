@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'Please %ssign in%s with your existing account to book this %s.' => 'Bitte %smelden Sie sich%s mit Ihrem bestehenden Konto an, um diesen %s zu buchen.',
 
     'This %s is already occupied' => 'Dieser %s ist bereits belegt',
     '%sNote:%s Please read and accept the "%s".' => '%sHinweis:%s Bitte lesen und akzeptieren Sie die "%s".',
@@ -90,6 +91,7 @@ return [
     'How many %s?' => 'Wie viele %s?',
     'Consider our additional offers:' => 'Möglicherweise interessieren Sie sich auch für unsere zusätzlichen Angebote:',
     'per item' => 'pro Stück',
+    'per hour' => 'pro Stunde',
     'Continue to summary' => 'Weiter zur Übersicht',
     'Invalid %s-amount choosen' => 'Ungültige %s-Anzahl ausgewählt',
     'Too many %s for this %s choosen' => 'Zu viele %s für diesen %s ausgewählt',

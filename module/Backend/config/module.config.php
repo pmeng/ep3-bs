@@ -69,6 +69,12 @@ return array(
                             ),
                         ),
                     ),
+                    'billing' => array(
+                        'type' => 'Literal',
+                        'options' => array('route' => '/billing', 'defaults' => array(
+                            'controller' => 'Backend\Controller\Billing', 'action' => 'index',
+                        )),
+                    ),
                     'booking' => array(
                         'type' => 'Literal',
                         'options' => array(
@@ -393,6 +399,7 @@ return array(
     'controllers' => array(
         'invokables' => array(
             'Backend\Controller\Index' => 'Backend\Controller\IndexController',
+            'Backend\Controller\Billing' => 'Backend\Controller\BillingController',
             'Backend\Controller\User' => 'Backend\Controller\UserController',
             'Backend\Controller\Booking' => 'Backend\Controller\BookingController',
             'Backend\Controller\Event' => 'Backend\Controller\EventController',

@@ -69,6 +69,8 @@ class BillManager extends AbstractManager
                 'bbid' => $bbid,
                 'bid' => $bill->need('bid'),
                 'description' => $bill->need('description'),
+                'service_start' => $bill->get('service_start'),
+                'service_end' => $bill->get('service_end'),
                 'quantity' => $bill->get('quantity'),
                 'time' => $bill->get('time'),
                 'price' => $bill->need('price'),
@@ -171,6 +173,8 @@ class BillManager extends AbstractManager
                 throw new InvalidArgumentException('Booking objects required to load from');
             }
 
+            $booking->setExtra('bills', []);
+            $booking->setExtra('bills_total', 0);
             $bid = $booking->need('bid');
 
             if (! in_array($bid, $bids)) {

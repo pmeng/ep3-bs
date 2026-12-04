@@ -17,6 +17,21 @@ If you haven't made any changes to the core files, your configuration, customiza
 after the update.
 
 
+## Room billing extension (existing installations)
+
+Before deploying, back up the database and apply these migrations **once**
+(in this order; skip a migration already applied):
+
+1. `data/db/migrations/hourly-equipment.sql`
+2. `data/db/migrations/room-billing.sql`
+3. `data/db/migrations/room-billing-prices.sql`
+4. `data/db/migrations/room-billing-booked-at.sql`
+5. `data/db/migrations/room-billing-invoice-layout.sql`
+
+Then deploy the code and clear application caches. Fresh installations use
+`data/db/ep3-bs.sql` and do not run the migrations separately. See
+`data/docs/room-billing.md` for setup and billing rules.
+
 ## Update from 1.9.0 to `1.9.1`
 
 - Replace the `data/res/i18n` directory

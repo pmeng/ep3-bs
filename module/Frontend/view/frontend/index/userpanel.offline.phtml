@@ -4,15 +4,19 @@
             <td style="padding-right: 12px;">
                 <?php
 
-                echo sprintf($this->t('To book %s, %splease register first%s'),
-                    $this->option('subject.square.type.plural'),
-                    '<br><a href="' . $this->url('user/registration') . '" class="symbolic symbolic-plus-link">', '</a>');
+                if ($this->option('service.user.registration', 'false') === 'true') {
+                    echo sprintf($this->t('To book %s, %splease register first%s'),
+                        $this->option('subject.square.type.plural'),
+                        '<br><a href="' . $this->url('user/registration') . '" class="symbolic symbolic-plus-link">', '</a>');
+                } else {
+                    echo $this->t('Sign in with your existing account.');
+                }
 
                 ?>
             </td>
 
             <td class="responsive-pass-5" style="padding-left: 12px; padding-right: 12px; border-left: solid 1px #CCC;">
-                <?= sprintf($this->t('or simply %s login here'), '<br>') ?>
+                <?= $this->option('service.user.registration', 'false') === 'true' ? sprintf($this->t('or simply %s login here'), '<br>') : $this->t('Login') ?>
             </td>
 
             <td class="responsive-pass-3">

@@ -139,9 +139,16 @@ class AccountController extends AbstractActionController
 
         $formElementManager = $serviceManager->get('FormElementManager');
 
+        if ($this->option('service.user.registration', 'false') !== 'true') {
+            // Do not even construct or validate the public form while registration is disabled.
+            if ($this->getRequest()->isPost()) {
+                $this->getResponse()->setStatusCode(403);
+            }
+            return ['registrationForm' => null];
+        }
         $registrationForm = $formElementManager->get('User\Form\RegistrationForm');
 
-        if ($this->getRequest()->isPost() && $this->option('service.user.registration') == 'true') {
+        if ($this->getRequest()->isPost()) {
             $registrationForm->setData($this->params()->fromPost());
 
             if ($registrationForm->isValid()) {

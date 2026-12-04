@@ -90,6 +90,12 @@ return array(
                             ),
                         ),
                     ),
+                    'invoices' => array(
+                        'type' => 'Literal',
+                        'options' => array('route' => '/invoices', 'defaults' => array(
+                            'controller' => 'User\Controller\Invoice', 'action' => 'index',
+                        )),
+                    ),
                     'bookings' => array(
                         'type' => 'Literal',
                         'options' => array(
@@ -135,6 +141,7 @@ return array(
         'invokables' => array(
             'User\Controller\Session' => 'User\Controller\SessionController',
             'User\Controller\Account' => 'User\Controller\AccountController',
+            'User\Controller\Invoice' => 'User\Controller\InvoiceController',
         ),
     ),
 

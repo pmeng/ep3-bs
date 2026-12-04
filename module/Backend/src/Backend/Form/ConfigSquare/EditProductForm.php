@@ -127,6 +127,17 @@ class EditProductForm extends Form
         ));
 
         $this->add(array(
+            'name' => 'cf-per-hour',
+            'type' => 'Select',
+            'options' => array(
+                'label' => 'Billing unit',
+                'notes' => 'Hourly equipment is selected by checkbox and charged for the booked duration.',
+                'value_options' => array('0' => 'per item', '1' => 'per hour'),
+            ),
+            'attributes' => array('value' => '0'),
+        ));
+
+        $this->add(array(
             'name' => 'cf-price',
             'type' => 'Text',
             'attributes' => array(
@@ -137,7 +148,7 @@ class EditProductForm extends Form
             ),
             'options' => array(
                 'label' => 'Price',
-                'notes' => 'Price per item',
+                'notes' => 'Price per selected billing unit',
                 'postfix' => $this->configManager->get('i18n.currency'),
             ),
         ));

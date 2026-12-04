@@ -20,7 +20,7 @@ class MailService extends AbstractService
     }
 
     public function send($fromAddress, $fromName, $replyToAddress, $replyToName, $toAddress, $toName,
-        $subject, array $mimeParts)
+        $subject, array $mimeParts, array $copies = array())
     {
         $mail = new Message();
 
@@ -42,6 +42,9 @@ class MailService extends AbstractService
             $mail->setTo($toAddress);
         }
 
+        if (!empty($copies['cc'])) $mail->addCc($copies['cc']);
+        if (!empty($copies['bcc'])) $mail->addBcc($copies['bcc']);
+
         $mail->setSubject($subject);
         $mail->setEncoding('utf-8');
 
@@ -56,7 +59,7 @@ class MailService extends AbstractService
     }
 
     public function sendWithAttachments($fromAddress, $fromName, $replyToAddress, $replyToName, $toAddress, $toName,
-        $subject, array $mimeParts, array $attachments = array())
+        $subject, array $mimeParts, array $attachments = array(), array $copies = array())
     {
         foreach ($attachments as $attachment) {
             $mimePart = new MimePart($attachment['content']);
@@ -74,11 +77,11 @@ class MailService extends AbstractService
             $mimeParts[] = $mimePart;
         }
 
-        $this->send($fromAddress, $fromName, $replyToAddress, $replyToName, $toAddress, $toName, $subject, $mimeParts);
+        $this->send($fromAddress, $fromName, $replyToAddress, $replyToName, $toAddress, $toName, $subject, $mimeParts, $copies);
     }
 
     public function sendPlain($fromAddress, $fromName, $replyToAddress, $replyToName, $toAddress, $toName,
-        $subject, $text, array $attachments = array())
+        $subject, $text, array $attachments = array(), array $copies = array())
     {
         $part = new MimePart($text);
         $part->type = 'text/plain';
@@ -86,11 +89,11 @@ class MailService extends AbstractService
 
         $mimeParts = array( $part );
 
-        $this->sendWithAttachments($fromAddress, $fromName, $replyToAddress, $replyToName, $toAddress, $toName, $subject, $mimeParts, $attachments);
+        $this->sendWithAttachments($fromAddress, $fromName, $replyToAddress, $replyToName, $toAddress, $toName, $subject, $mimeParts, $attachments, $copies);
     }
 
     public function sendHtml($fromAddress, $fromName, $replyToAddress, $replyToName, $toAddress, $toName,
-        $subject, $html, array $attachments = array())
+        $subject, $html, array $attachments = array(), array $copies = array())
     {
         $part = new MimePart($html);
         $part->type = 'text/html';
@@ -98,7 +101,7 @@ class MailService extends AbstractService
 
         $mimeParts = array( $part );
 
-        $this->sendWithAttachments($fromAddress, $fromName, $replyToAddress, $replyToName, $toAddress, $toName, $subject, $mimeParts, $attachments);
+        $this->sendWithAttachments($fromAddress, $fromName, $replyToAddress, $replyToName, $toAddress, $toName, $subject, $mimeParts, $attachments, $copies);
     }
 
 }

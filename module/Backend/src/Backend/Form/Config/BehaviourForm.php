@@ -49,12 +49,12 @@ class BehaviourForm extends Form
                 'style' => 'width: 220px;',
             ),
             'options' => array(
-                'label' => 'Registration',
+                'label' => 'Self-registration',
                 'value_options' => array(
                     'true' => 'Enabled',
                     'false' => 'Disabled',
                 ),
-                'notes' => 'Sets if new users are allowed to register',
+                'notes' => 'When disabled, accounts can only be created in the administration area; existing users can still sign in.',
             ),
         ));
 

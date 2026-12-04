@@ -216,6 +216,8 @@ return [
 
     'Register now' => 'Jetzt registrieren',
     'Registration' => 'Registrierung',
+    'Self-registration is disabled. Please contact the administration for an account.' => 'Die Selbstregistrierung ist deaktiviert. Bitte wenden Sie sich für ein Benutzerkonto an die Verwaltung.',
+    'Sign in with your existing account. If you need an account, please contact the administration.' => 'Melden Sie sich mit Ihrem bestehenden Konto an. Für ein neues Konto wenden Sie sich bitte an die Verwaltung.',
     'Activation' => 'Aktivierung',
     'Welcome to our %s' => 'Willkommen zu unserem %s',
 
