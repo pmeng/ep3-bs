@@ -136,12 +136,29 @@ class Create extends AbstractPlugin
             /* Determine reservations */
 
             if ($status == 'single') {
-                $reservations = $this->reservationManager->create($booking, $dateStart, $timeStart, $timeEnd);
+                $reservation = $this->reservationManager->create($booking, $dateStart, $timeStart, $timeEnd);
+                $reservations = [$reservation->need('rid') => $reservation];
             } else {
                 $reservations = $this->reservationManager->createByRange($booking, $dateStart, $dateEnd, $timeStart, $timeEnd, $repeat);
             }
 
             $booking->setExtra('reservations', $reservations);
+            $actor = $controller->authorize();
+            $sm = $controller->getServiceLocator();
+            $priceManager = $sm->get('Square\Manager\SquarePricingManager');
+            $billManager = $sm->get('Booking\Manager\Booking\BillManager');
+            foreach ($reservations as $reservation) {
+                [$start,$end] = \Booking\Service\BillingService::interval(['date'=>$reservation->need('date'),'time_start'=>$reservation->need('time_start'),'time_end'=>$reservation->need('time_end')]);
+                if ($actor->get('status') !== 'admin' && \Square\Service\Changeover::hasConflict($this->reservationManager,$this->bookingManager,$square,$user->need('uid'),$start,$end)) {
+                    throw new \RuntimeException('Wechselpuffer erforderlich.');
+                }
+                $price = $priceManager->getFinalPricingInRange(clone $start,clone $end,$square,$quantity);
+                if ($price) $billManager->save(new \Booking\Entity\Booking\Bill([
+                    'bid'=>$booking->need('bid'),'description'=>$square->need('name'),'quantity'=>$quantity,
+                    'time'=>$price['seconds'],'price'=>$price['price'],'rate'=>$price['rate'],'gross'=>1,
+                    'service_start'=>$start->format('Y-m-d H:i:s'),'service_end'=>$end->format('Y-m-d H:i:s'),
+                ]));
+            }
 
             if ($transaction) {
                 $this->connection->commit();

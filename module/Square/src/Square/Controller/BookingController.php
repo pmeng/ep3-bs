@@ -98,6 +98,10 @@ class BookingController extends AbstractActionController
 
         if (! ($productsParam === '0' || $productsParam === 0)) {
             $productManager = $serviceManager->get('Square\Manager\SquareProductManager');
+            if (! is_string($productsParam)) {
+                throw new RuntimeException('Malformed product parameter passed');
+            }
+            $availableProducts = $productManager->getBySquare($square);
             $productTuples = explode(',', $productsParam);
 
             foreach ($productTuples as $productTuple) {
@@ -118,11 +122,12 @@ class BookingController extends AbstractActionController
                     throw new RuntimeException('Malformed product parameter passed');
                 }
 
-                $product = $productManager->get($spid);
-
-                $productOptions = explode(',', $product->need('options'));
-
-                if (! in_array($amount, $productOptions)) {
+                $product = $availableProducts[$spid] ?? null;
+                if (! $product || ! $product->isAvailableOn($byproducts['dateStart'])) {
+                    throw new RuntimeException('This product is not available for this booking');
+                }
+                $productOptions = $product->isHourly() ? ['1'] : array_map('trim', explode(',', $product->need('options')));
+                if (! in_array($amount, $productOptions, true) || ! ctype_digit($amount) || (int) $amount <= 0) {
                     throw new RuntimeException('Malformed product parameter passed');
                 }
 
@@ -176,13 +181,7 @@ class BookingController extends AbstractActionController
                 $bills = array();
 
                 foreach ($products as $product) {
-                    $bills[] = new Bill(array(
-                        'description' => $product->need('name'),
-                        'quantity' => $product->needExtra('amount'),
-                        'price' => $product->need('price') * $product->needExtra('amount'),
-                        'rate' => $product->need('rate'),
-                        'gross' => $product->need('gross'),
-                    ));
+                    $bills[] = new Bill($product->getBillData($byproducts['dateStart'], $byproducts['dateEnd'], $square));
                 }
 
                 if ($square->get('allow_notes')) {
@@ -247,10 +246,20 @@ class BookingController extends AbstractActionController
 
         $confirmed = $this->params()->fromQuery('confirmed');
 
-        if ($confirmed == 'true') {
+        if ($confirmed == 'true' && $this->getRequest()->isPost()) {
+            \Booking\Service\CancellationConfirmation::validate($this->params()->fromPost('cancel-token'));
 
             $bookingService = $serviceManager->get('Booking\Service\BookingService');
-            $bookingService->cancelSingle($booking);
+            $connection = $serviceManager->get('Zend\Db\Adapter\Adapter')->getDriver()->getConnection();
+            $connection->beginTransaction();
+            try {
+                (new \Booking\Service\BillingService($serviceManager))->recordCancellation((int) $bid);
+                $bookingService->cancelSingle($booking);
+                $connection->commit();
+            } catch (\Throwable $e) {
+                $connection->rollback();
+                throw $e;
+            }
 
             $this->flashMessenger()->addSuccessMessage(sprintf($this->t('Your booking has been %scancelled%s.'),
                 '<b>', '</b>'));
@@ -260,6 +269,7 @@ class BookingController extends AbstractActionController
 
         return $this->ajaxViewModel(array(
             'bid' => $bid,
+            'cancelToken' => \Booking\Service\CancellationConfirmation::token(),
             'origin' => $origin,
         ));
     }
@@ -318,15 +328,28 @@ class BookingController extends AbstractActionController
         $partial = $selectedStart && ($selectedStart > $reservationStart || $selectedEnd < $reservationEnd);
         $origin = $this->redirectBack()->getOriginAsUrl();
 
-        if ($this->params()->fromQuery('confirmed') == 'true') {
+        if ($this->params()->fromQuery('confirmed') == 'true' && $this->getRequest()->isPost()) {
+            \Booking\Service\CancellationConfirmation::validate($this->params()->fromPost('cancel-token'));
             if ($this->params()->fromQuery('scope') == 'selected') {
                 if (! $selectedStart) {
                     throw new RuntimeException('The passed time range is invalid');
                 }
 
-                $reservationManager->cancelInRange($reservation, $selectedStart, $selectedEnd);
+                $sliceStart = $selectedStart;
+                $sliceEnd = $selectedEnd;
             } else {
-                $reservationManager->delete($reservation);
+                $sliceStart = $reservationStart;
+                $sliceEnd = $reservationEnd;
+            }
+            $connection = $serviceManager->get('Zend\Db\Adapter\Adapter')->getDriver()->getConnection();
+            $connection->beginTransaction();
+            try {
+                (new \Booking\Service\BillingService($serviceManager))->recordCancellation((int) $booking->need('bid'), (int) $rid, $sliceStart, $sliceEnd);
+                $reservationManager->cancelInRange($reservation, $sliceStart, $sliceEnd);
+                $connection->commit();
+            } catch (\Throwable $e) {
+                $connection->rollback();
+                throw $e;
             }
 
             $this->flashMessenger()->addSuccessMessage(sprintf($this->t('Your reservation has been %scancelled%s.'),
@@ -337,6 +360,7 @@ class BookingController extends AbstractActionController
 
         return $this->ajaxViewModel(array(
             'rid' => $rid,
+            'cancelToken' => \Booking\Service\CancellationConfirmation::token(),
             'origin' => $origin,
             'reservationStart' => substr($reservation->need('time_start'), 0, 5),
             'reservationEnd' => $reservationEnd->format('Y-m-d') == $date ? $reservationEnd->format('H:i') : '24:00',

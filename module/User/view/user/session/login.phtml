@@ -1,5 +1,10 @@
 <?php
 
+$links = ['Forgot password?' => $this->url('user/password')];
+if ($this->option('service.user.registration', 'false') === 'true') {
+    $links = ['Register now' => $this->url('user/registration')] + $links;
+}
+
 $this->setup(array(
     'title' => 'Login',
     'panel' => 'centered-panel',
@@ -7,10 +12,7 @@ $this->setup(array(
         'error' => sprintf($this->loginMessage ?: '', $this->loginDetent ? $this->timeFormat($this->loginDetent) : ''),
     ),
     'back' => true,
-    'links' => array(
-        'Register now' => $this->url('user/registration'),
-        'Forgot password?' => $this->url('user/password'),
-    ),
+    'links' => $links,
 ));
 
 ?>
@@ -21,8 +23,11 @@ $this->setup(array(
     <div class="separator-small"></div>
 
     <p>
-        <?= sprintf($this->t('If you have already registered, you can login here with your email address and start booking %s.'),
-            $this->option('subject.square.type.plural')) ?>
+        <?php if ($this->option('service.user.registration', 'false') === 'true'): ?>
+            <?= sprintf($this->t('If you have already registered, you can login here with your email address and start booking %s.'), $this->option('subject.square.type.plural')) ?>
+        <?php else: ?>
+            <?= $this->t('Sign in with your existing account. If you need an account, please contact the administration.') ?>
+        <?php endif; ?>
     </p>
 
     <div class="separator separator-line"></div>

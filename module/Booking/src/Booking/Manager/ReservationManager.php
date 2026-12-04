@@ -48,7 +48,7 @@ class ReservationManager extends AbstractManager
      * @return Reservation
      * @throws InvalidArgumentException
      */
-    public function create($booking, $date, $timeStart, $timeEnd, array $meta = array())
+    public function create($booking, $date, $timeStart, $timeEnd, array $meta = array(), $bookedAt = null)
     {
         if ($booking instanceof Booking) {
             $booking = $booking->need('bid');
@@ -89,6 +89,9 @@ class ReservationManager extends AbstractManager
             'time_end' => $timeEnd,
         ), $meta);
 
+        // For split remainders retain the original timestamp, even for legacy rows.
+        if ($bookedAt !== null) $reservation->setExtra('preserve-booked-at', true);
+        $reservation->set('booked_at', $bookedAt === false ? null : ($bookedAt ?? date('Y-m-d H:i:s')));
         $this->save($reservation);
 
         $this->getEventManager()->trigger('create', $reservation);
@@ -223,7 +226,7 @@ class ReservationManager extends AbstractManager
                 throw new InvalidArgumentException('Invalid datetime range passed');
             }
 
-            $days = $dateTimeEnd->format('z') - $dateTimeStart->format('z');
+            $days = (int) (clone $dateTimeStart)->setTime(0,0)->diff((clone $dateTimeEnd)->setTime(0,0))->format('%a');
 
             if ($days > 186) {
                 throw new InvalidArgumentException('Maximum date range exceeded');
@@ -252,6 +255,9 @@ class ReservationManager extends AbstractManager
                     $walkingTimeEnd = $square->need('time_end');
                 }
 
+                if ($walkingDate == $walkingDateLimit && $walkingTimeEnd === '00:00' && $walkingDateIndex > 0) {
+                    break;
+                }
                 $reservation = $this->create($booking, $walkingDate, $walkingTimeStart, $walkingTimeEnd);
                 $reservations[$reservation->need('rid')] = $reservation;
 
@@ -310,6 +316,9 @@ class ReservationManager extends AbstractManager
                 }
 
                 if ($updates) {
+                    if (!$reservation->getExtra('preserve-booked-at') && array_intersect(array_keys($updates), ['date','time_start','time_end','bid'])) {
+                        $updates['booked_at'] = date('Y-m-d H:i:s');
+                    }
                     $this->reservationTable->update($updates, array('rid' => $reservation->get('rid')));
                 }
 
@@ -354,6 +363,7 @@ class ReservationManager extends AbstractManager
                 $this->reservationTable->insert(array(
                     'rid' => $rid,
                     'bid' => $reservation->need('bid'),
+                    'booked_at' => $reservation->get('booked_at', $reservation->getExtra('preserve-booked-at') ? null : date('Y-m-d H:i:s')),
                     'date' => $reservation->need('date'),
                     'time_start' => $reservation->need('time_start'),
                     'time_end' => $reservation->need('time_end'),
@@ -704,6 +714,7 @@ class ReservationManager extends AbstractManager
 
         try {
             $remainder = clone $reservation;
+            $remainder->setExtra('preserve-booked-at', true);
 
             if ($dateTimeStart > $reservationStart) {
                 $remainder->set('time_end', $dateTimeStart->format('H:i:s'));
@@ -715,7 +726,7 @@ class ReservationManager extends AbstractManager
 
             if ($dateTimeStart > $reservationStart && $dateTimeEnd < $reservationEnd) {
                 $this->create($reservation->need('bid'), $date, $dateTimeEnd->format('H:i:s'),
-                    $reservation->need('time_end'), $reservation->need('meta'));
+                    $reservation->need('time_end'), $reservation->need('meta'), $reservation->get('booked_at', false));
             }
 
             if ($transaction) {

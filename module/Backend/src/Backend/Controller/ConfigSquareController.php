@@ -71,6 +71,15 @@ class ConfigSquareController extends AbstractActionController
                 $square->set('min_range_book', (float) $editData['cf-min-range-book'] * 60);
                 $square->set('range_book', (float) $editData['cf-range-book'] * 60 * 60 * 24);
                 $square->set('max_active_bookings', $editData['cf-max-active-bookings']);
+                if ((int) $editData['cf-cancel-free'] < (int) $editData['cf-cancel-reduced'] || (int) $editData['cf-cancel-reduced-rate'] > (int) $editData['cf-cancel-late-rate']) {
+                    $this->flashMessenger()->addErrorMessage('Ungültige Stornoregel: Fristen und Gebühren müssen aufsteigend sein.');
+                    return array('square' => $square, 'editForm' => $editForm);
+                }
+                $square->setMeta('billing.changeover', (string) (int) $editData['cf-changeover']);
+                $square->setMeta('billing.cancel.free-hours', (string) (int) $editData['cf-cancel-free']);
+                $square->setMeta('billing.cancel.reduced-hours', (string) (int) $editData['cf-cancel-reduced']);
+                $square->setMeta('billing.cancel.reduced-rate', (string) (int) $editData['cf-cancel-reduced-rate']);
+                $square->setMeta('billing.cancel.late-rate', (string) (int) $editData['cf-cancel-late-rate']);
                 $square->set('range_cancel', $editData['cf-range-cancel'] * 60 * 60);
 	            $square->setMeta('label.free', $editData['cf-label-free'], $locale);
 
@@ -113,6 +122,11 @@ class ConfigSquareController extends AbstractActionController
                     'cf-min-range-book' => round($square->get('min_range_book') / 60),
                     'cf-range-book' => round($square->get('range_book') / 60 / 60 / 24),
                     'cf-max-active-bookings' => $square->get('max_active_bookings'),
+                    'cf-changeover' => $square->getMeta('billing.changeover', '0'),
+                    'cf-cancel-free' => $square->getMeta('billing.cancel.free-hours', '48'),
+                    'cf-cancel-reduced' => $square->getMeta('billing.cancel.reduced-hours', '24'),
+                    'cf-cancel-reduced-rate' => $square->getMeta('billing.cancel.reduced-rate', '0'),
+                    'cf-cancel-late-rate' => $square->getMeta('billing.cancel.late-rate', '0'),
                     'cf-range-cancel' => round($square->get('range_cancel') / 60 / 60, 2),
 	                'cf-label-free' => $square->getMeta('label.free'),
                 ));
@@ -133,6 +147,11 @@ class ConfigSquareController extends AbstractActionController
                     'cf-min-range-book' => 0,
                     'cf-range-book' => 56,
                     'cf-max-active-bookings' => 0,
+                    'cf-changeover' => 0,
+                    'cf-cancel-free' => 48,
+                    'cf-cancel-reduced' => 24,
+                    'cf-cancel-reduced-rate' => 0,
+                    'cf-cancel-late-rate' => 0,
                     'cf-range-cancel' => 24,
                 ));
             }
@@ -359,7 +378,8 @@ class ConfigSquareController extends AbstractActionController
 
                 $squareProduct->set('name', $editData['cf-name']);
                 $squareProduct->set('description', $editData['cf-description']);
-                $squareProduct->set('options', $editData['cf-options']);
+                $squareProduct->set('per_hour', (int) $editData['cf-per-hour']);
+                $squareProduct->set('options', $editData['cf-per-hour'] ? '1' : $editData['cf-options']);
                 $squareProduct->set('sid', $sid);
                 $squareProduct->set('priority', $editData['cf-priority']);
                 $squareProduct->set('date_start', $dateStart);
@@ -381,6 +401,7 @@ class ConfigSquareController extends AbstractActionController
                     'cf-name' => $squareProduct->get('name'),
                     'cf-description' => $squareProduct->get('description'),
                     'cf-options' => $squareProduct->get('options'),
+                    'cf-per-hour' => (int) $squareProduct->isHourly(),
                     'cf-square' => $squareProduct->get('sid'),
                     'cf-priority' => $squareProduct->get('priority'),
                     'cf-date-start' => $this->dateFormat($squareProduct->get('date_start')),

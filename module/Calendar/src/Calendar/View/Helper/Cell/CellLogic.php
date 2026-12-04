@@ -13,6 +13,21 @@ class CellLogic extends AbstractHelper
             $this->determineCell($walkingDate, $walkingTime, $timeBlock, $now, $square, $user, $reservationsForCol, $eventsForCol));
     }
 
+    private function renderWithBuffer($date, $time, $duration, $square, $user, $reservations, $events)
+    {
+        $view = $this->getView();
+        $seconds = (int) $square->getMeta('billing.changeover', 0) * 60;
+        if ($seconds && $user && $user->get('status') !== 'admin' && !$reservations && !$events) {
+            $start = $date->getTimestamp();
+            foreach ($square->getExtra('changeover-neighbors', []) as [$a,$b,$uid]) {
+                if ($uid != $user->need('uid') && \Square\Service\Changeover::conflicts($start,$start+$duration,$a,$b,$seconds)) {
+                    return $view->calendarCell('Wechselpuffer', 'cc-over');
+                }
+            }
+        }
+        return $view->calendarCellRenderCell($date,$time,$duration,$square,$user,$reservations,$events);
+    }
+
     protected function determineCell($walkingDate, $walkingTime, $timeBlock, $now, $square, $user, $reservationsForCol, $eventsForCol)
     {
         $view = $this->getView();
@@ -118,13 +133,13 @@ class CellLogic extends AbstractHelper
                 }
             }
 
-            $firstHalf = $view->calendarCellRenderCell($walkingDate, $walkingTime, $timeBlockSplit, $square, $user,
+            $firstHalf = $this->renderWithBuffer($walkingDate, $walkingTime, $timeBlockSplit, $square, $user,
                 $reservationsForFirstHalf, $eventsForFirstHalf);
             $firstHalfUnified = preg_replace('/ts=[0-9:]{5}\&te=[0-9:]{5}/', '', $firstHalf);
 
             $walkingDate->modify('+' . $timeBlockSplit . ' sec');
 
-            $secondHalf = $view->calendarCellRenderCell($walkingDate, $walkingTime + $timeBlockSplit, $timeBlockSplit, $square, $user,
+            $secondHalf = $this->renderWithBuffer($walkingDate, $walkingTime + $timeBlockSplit, $timeBlockSplit, $square, $user,
                 $reservationsForSecondHalf, $eventsForSecondHalf);
             $secondHalfUnified = preg_replace('/ts=[0-9:]{5}\&te=[0-9:]{5}/', '', $secondHalf);
 
@@ -144,7 +159,7 @@ class CellLogic extends AbstractHelper
                     str_replace('calendar-cell', 'calendar-cell cc-height-2', $secondHalf));
             }
         } else {
-            return $view->calendarCellRenderCell($walkingDate, $walkingTime, $timeBlock, $square, $user, $reservationsForCell, $eventsForCell);
+            return $this->renderWithBuffer($walkingDate, $walkingTime, $timeBlock, $square, $user, $reservationsForCell, $eventsForCell);
         }
     }
 

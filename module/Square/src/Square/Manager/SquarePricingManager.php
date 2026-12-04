@@ -389,7 +389,8 @@ class SquarePricingManager extends AbstractManager
 
                 /* Calculate influence of this rule for the current time block */
 
-                $influence = $timeBlockBookable / $rule->per_time_block;
+                $chargedSeconds = min($timeBlockBookable, $dateTimeEnd->getTimestamp() - $dateTimeStart->getTimestamp());
+                $influence = $chargedSeconds / $rule->per_time_block;
 
                 /* Calculate price including tax rate */
 
@@ -409,7 +410,7 @@ class SquarePricingManager extends AbstractManager
 
                 /* Sum up time in seconds */
 
-                $pricing['seconds'] += $timeBlockBookable;
+                $pricing['seconds'] += $chargedSeconds;
             }
 
             $dateTimeStart->modify('+' . $timeBlockBookable . ' sec');
@@ -441,7 +442,7 @@ class SquarePricingManager extends AbstractManager
 
         $finalPricingInRange = array();
 
-        $days = $dateTimeEnd->format('z') - $dateTimeStart->format('z');
+        $days = (int) (clone $dateTimeStart)->setTime(0,0)->diff((clone $dateTimeEnd)->setTime(0,0))->format('%a');
 
         $walkingDate = clone $dateTimeStart;
         $walkingDate->setTime(0, 0);
@@ -462,6 +463,9 @@ class SquarePricingManager extends AbstractManager
                 $walkingTimeEnd = $square->need('time_end');
             }
 
+            if ($walkingDate == $walkingDateLimit && $walkingTimeEnd === '00:00' && $walkingDateIndex > 0) {
+                break;
+            }
             $finalPricing = $this->getFinalPricing($walkingDate, $walkingTimeStart, $walkingTimeEnd, $square, $quantity);
 
             if ($finalPricing) {

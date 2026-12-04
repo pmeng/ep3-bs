@@ -35,7 +35,7 @@ class PricingSummary extends AbstractHelper
 
         $finalPricing = $this->squarePricingManager->getFinalPricingInRange($dateStart, $dateEnd, $square, $quantity);
 
-        if (! $finalPricing) {
+        if (! $finalPricing && ! $products) {
             return null;
         }
 
@@ -45,52 +45,52 @@ class PricingSummary extends AbstractHelper
         $html = '';
 
         $html .= '<table class="bordered-table middle-table">';
-        $html .= '<tr>';
+        if ($finalPricing) {
+            $html .= '<tr>';
 
-        $html .= sprintf('<td>' . $view->t('<b>%s %s</b><div class="small-text">%s</div>') . '</td>',
-            $this->optionManager->need('subject.square.type'),
-            $view->t($square->need('name')),
-            $view->dateRange($dateStart, $dateEnd));
+            $html .= sprintf('<td>' . $view->t('<b>%s %s</b><div class="small-text">%s</div>') . '</td>',
+                $this->optionManager->need('subject.square.type'),
+                $view->t($square->need('name')),
+                $view->dateRange($dateStart, $dateEnd));
 
-        if ($quantity == 1) {
-            $squareUnit = $this->optionManager->need('subject.square.unit');
-        } else {
-            $squareUnit = $this->optionManager->need('subject.square.unit.plural');
+            if ($quantity == 1) {
+                $squareUnit = $this->optionManager->need('subject.square.unit');
+            } else {
+                $squareUnit = $this->optionManager->need('subject.square.unit.plural');
+            }
+
+            $html .= sprintf('<td>%s</td>',
+                $view->prettyTime($finalPricing['seconds']));
+
+            $html .= sprintf('<td>%s %s</td>',
+                $view->numberFormat($quantity), $squareUnit);
+
+            $html .= sprintf('<td>%s</td>',
+                $view->priceFormat($finalPricing['price'], $finalPricing['rate'], $finalPricing['gross']));
+
+            $html .= '</tr>';
+
+            $total += $finalPricing['price'];
         }
-
-        $html .= sprintf('<td>%s</td>',
-            $view->prettyTime($finalPricing['seconds']));
-
-        $html .= sprintf('<td>%s %s</td>',
-            $view->numberFormat($quantity), $squareUnit);
-
-        $html .= sprintf('<td>%s</td>',
-            $view->priceFormat($finalPricing['price'], $finalPricing['rate'], $finalPricing['gross']));
-
-        $html .= '</tr>';
-
-        $total += $finalPricing['price'];
 
         /* Render additional square products */
 
         foreach ($products as $product) {
             $html .= '<tr>';
 
-            $productTotal = $product->need('price') * $product->needExtra('amount');
-
-            $html .= '<td>' . $product->need('name') . '</td>';
-            $html .= '<td colspan="2">' . sprintf($view->t('%s items'), $product->needExtra('amount')) . '</td>';
-            $html .= '<td>' . $view->priceFormat($productTotal, $product->need('rate'), $product->need('gross')) . '</td>';
-
-            $total += $productTotal;
+            $bill = $product->getBillData($dateStart, $dateEnd, $square);
+            $html .= '<td>' . $view->escapeHtml($bill['description']) . '</td>';
+            $html .= '<td colspan="2">' . ($product->isHourly() ? $view->prettyTime($bill['time']) : sprintf($view->t('%s items'), $bill['quantity'])) . '</td>';
+            $html .= '<td>' . $view->priceFormat($bill['price'], $bill['rate'], $bill['gross']) . '</td>';
+            $total += $bill['price'];
 
             $html .= '</tr>';
         }
 
         /* Render total */
 
-        $html .= '<td colspan="3" style="border-top: solid 2px #666;">'. $view->t('Total') . '</td>';
-        $html .= '<td style="border-top: solid 2px #666;">' . $view->priceFormat($total) . '</td>';
+        $html .= '<tr><td colspan="3" style="border-top: solid 2px #666;">'. $view->t('Total') . '</td>';
+        $html .= '<td style="border-top: solid 2px #666;">' . $view->priceFormat($total) . '</td></tr>';
 
         $html .= '</table>';
 

@@ -115,6 +115,13 @@ class Update extends AbstractPlugin
                 $this->reservationManager->save($reservation);
             }
 
+            if ($controller->authorize()->get('status') !== 'admin') {
+                $square = $this->squareManager->get($booking->need('sid'));
+                foreach ($this->reservationManager->getBy(['bid'=>$booking->need('bid')]) as $current) {
+                    [$start,$end] = \Booking\Service\BillingService::interval(['date'=>$current->need('date'),'time_start'=>$current->need('time_start'),'time_end'=>$current->need('time_end')]);
+                    if (\Square\Service\Changeover::hasConflict($this->reservationManager,$this->bookingManager,$square,$booking->need('uid'),$start,$end)) throw new \RuntimeException('Wechselpuffer erforderlich.');
+                }
+            }
             if ($transaction) {
                 $this->connection->commit();
                 $transaction = false;

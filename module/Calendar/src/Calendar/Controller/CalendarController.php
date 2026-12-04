@@ -97,6 +97,22 @@ class CalendarController extends AbstractActionController
         $bookings = $bookingManager->getByReservations($reservations);
         $events = $eventManager->getInRange($dateStart, $dateEnd);
 
+        $maxBuffer = 0;
+        foreach ($squares as $square) $maxBuffer = max($maxBuffer, (int) $square->getMeta('billing.changeover', 0));
+        if ($maxBuffer > 0) {
+            $neighbors = $reservationManager->getInRange((clone $dateStart)->modify('-'.$maxBuffer.' minutes'), (clone $dateEnd)->modify('+'.$maxBuffer.' minutes'));
+            $bookingManager->getByReservations($neighbors);
+            $bySquare = [];
+            foreach ($neighbors as $neighbor) {
+                $book = $neighbor->needExtra('booking');
+                if ($book->get('status') === 'cancelled' || $book->get('visibility') !== 'public') continue;
+                $a = new DateTime($neighbor->need('date').' '.$neighbor->need('time_start'));
+                $time = $neighbor->need('time_end');
+                $b = new DateTime($neighbor->need('date').' '.($time === '00:00:00' ? '24:00:00' : $time));
+                $bySquare[$book->need('sid')][] = [$a->getTimestamp(),$b->getTimestamp(),$book->need('uid')];
+            }
+            foreach ($squares as $square) $square->setExtra('changeover-neighbors', $bySquare[$square->need('sid')] ?? []);
+        }
         $reservationManager->getSecondsPerDay($reservations);
         $eventManager->getSecondsPerDay($events);
 

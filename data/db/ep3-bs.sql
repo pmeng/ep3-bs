@@ -35,6 +35,8 @@ CREATE TABLE IF NOT EXISTS `bs_bookings_bills` (
   `bbid` int(10) unsigned NOT NULL AUTO_INCREMENT,
   `bid` int(10) unsigned NOT NULL,
   `description` varchar(512) NOT NULL,
+  `service_start` datetime DEFAULT NULL,
+  `service_end` datetime DEFAULT NULL,
   `quantity` int(10) unsigned DEFAULT NULL,
   `time` int(10) unsigned DEFAULT NULL,
   `price` int(10) NOT NULL,
@@ -120,6 +122,7 @@ CREATE TABLE IF NOT EXISTS `bs_options` (
 CREATE TABLE IF NOT EXISTS `bs_reservations` (
   `rid` int(10) unsigned NOT NULL AUTO_INCREMENT,
   `bid` int(10) unsigned NOT NULL,
+  `booked_at` datetime DEFAULT NULL,
   `date` date NOT NULL,
   `time_start` time NOT NULL,
   `time_end` time NOT NULL,
@@ -247,6 +250,7 @@ CREATE TABLE IF NOT EXISTS `bs_squares_products` (
   `name` varchar(128) NOT NULL,
   `description` text,
   `options` varchar(512) NOT NULL,
+  `per_hour` tinyint(1) NOT NULL DEFAULT 0,
   `price` int(10) unsigned NOT NULL,
   `rate` int(10) unsigned NOT NULL,
   `gross` tinyint(1) NOT NULL,
@@ -369,3 +373,54 @@ ALTER TABLE `bs_squares_products`
 --
 ALTER TABLE `bs_users_meta`
   ADD CONSTRAINT `bs_users_meta_ibfk_1` FOREIGN KEY (`uid`) REFERENCES `bs_users` (`uid`) ON DELETE CASCADE ON UPDATE CASCADE;
+CREATE TABLE IF NOT EXISTS bs_billing_cancellations (
+  cid BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  bid INT UNSIGNED NOT NULL, rid INT UNSIGNED NOT NULL, uid INT UNSIGNED NOT NULL,
+  sid INT UNSIGNED NOT NULL, starts_at DATETIME NOT NULL, ends_at DATETIME NOT NULL,
+  cancelled_at DATETIME NOT NULL, fee_percent SMALLINT UNSIGNED NOT NULL,
+  original_lines LONGTEXT NOT NULL,
+  UNIQUE KEY cancellation_slice (rid, starts_at, ends_at),
+  KEY cancellation_month (starts_at), KEY cancellation_booking (bid)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS bs_invoices (
+  iid BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  invoice_number VARCHAR(80) NOT NULL,
+  uid INT UNSIGNED NOT NULL, period DATE NOT NULL, issued_at DATETIME NOT NULL,
+  currency CHAR(3) NOT NULL, net_cents BIGINT NOT NULL, tax_cents BIGINT NOT NULL,
+  total_cents BIGINT NOT NULL, snapshot LONGTEXT NOT NULL,
+  sent_at DATETIME NULL,
+  UNIQUE KEY invoice_period_user (period, uid),
+  UNIQUE KEY invoice_number_unique (invoice_number)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS bs_invoice_items (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  iid BIGINT UNSIGNED NOT NULL, description VARCHAR(512) NOT NULL,
+  service_date DATE NOT NULL, net_cents BIGINT NOT NULL, tax_cents BIGINT NOT NULL,
+  total_cents BIGINT NOT NULL, vat_rate INT UNSIGNED NOT NULL,
+  source_key VARCHAR(128) NOT NULL,
+  UNIQUE KEY invoice_source (source_key),
+  KEY invoice_items (iid)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS bs_invoice_payments (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  iid BIGINT UNSIGNED NOT NULL, paid_at DATETIME NOT NULL, amount_cents BIGINT UNSIGNED NOT NULL,
+  reference VARCHAR(255) NOT NULL DEFAULT '',
+  KEY invoice_payments (iid)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS bs_invoice_sequences (
+  prefix VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  invoice_year SMALLINT UNSIGNED NOT NULL,
+  last_number BIGINT UNSIGNED NOT NULL,
+  PRIMARY KEY (prefix, invoice_year)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS bs_invoice_settings (
+  id TINYINT UNSIGNED NOT NULL PRIMARY KEY,
+  prefix VARCHAR(32) NOT NULL DEFAULT 'TH-',
+  year_digits TINYINT UNSIGNED NOT NULL DEFAULT 2,
+  sequence_digits TINYINT UNSIGNED NOT NULL DEFAULT 3,
+  logo MEDIUMBLOB DEFAULT NULL,
+  auto_send TINYINT(1) NOT NULL DEFAULT 0,
+  copy_email VARCHAR(254) NOT NULL DEFAULT '',
+  copy_mode VARCHAR(3) NOT NULL DEFAULT 'bcc'
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

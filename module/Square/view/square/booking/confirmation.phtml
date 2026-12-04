@@ -110,7 +110,11 @@ $this->setup(array(
 
 	        $cancelRange = $square->need('range_cancel');
 
-	        if ($cancelRange) {
+            if ($cancelRange && ((int)$square->getMeta('billing.cancel.reduced-rate',0) || (int)$square->getMeta('billing.cancel.late-rate',0))) {
+                printf('Storno bis %d Stunden vorher kostenfrei. Ab %d Stunden vorher %d%%, darunter %d%%; nur für nicht wiedervermietete Zeit. Storno bis zum Terminbeginn möglich.',
+                    (int)$square->getMeta('billing.cancel.free-hours',48), (int)$square->getMeta('billing.cancel.reduced-hours',24),
+                    (int)$square->getMeta('billing.cancel.reduced-rate',0), (int)$square->getMeta('billing.cancel.late-rate',0));
+            } else if ($cancelRange) {
 
 		        printf($this->t('Your booking will be binding, however, you can cancel it up to %s before it takes place.'),
                     $this->prettyTime($cancelRange));

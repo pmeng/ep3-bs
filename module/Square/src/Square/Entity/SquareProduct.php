@@ -15,9 +15,57 @@ class SquareProduct extends AbstractEntity
     protected $name;
     protected $description;
     protected $options;
+    protected $per_hour;
     protected $price;
     protected $rate;
     protected $gross;
     protected $locale;
+
+    public function isHourly(): bool
+    {
+        return (bool) $this->get('per_hour', 0);
+    }
+
+    public function isAvailableOn(\DateTime $date): bool
+    {
+        $day = $date->format('Y-m-d');
+        return (! $this->get('date_start') || $day >= $this->get('date_start'))
+            && (! $this->get('date_end') || $day <= $this->get('date_end'));
+    }
+
+    /** Calculate equipment cost for the booked time, excluding overnight closures. */
+    public function getBillData(\DateTime $start, \DateTime $end, Square $square): array
+    {
+        $amount = (int) $this->needExtra('amount');
+        $price = (int) $this->need('price') * $amount;
+        $time = null;
+        $gross = $this->need('gross');
+
+        if ($this->isHourly()) {
+            $day = (clone $start)->setTime(0, 0);
+            $lastDay = (clone $end)->setTime(0, 0);
+            $time = 0;
+            while ($day <= $lastDay) {
+                $opening = new \DateTime($day->format('Y-m-d') . ' ' . $square->need('time_start'), $day->getTimezone());
+                $closing = new \DateTime($day->format('Y-m-d') . ' ' . $square->need('time_end'), $day->getTimezone());
+                $time += max(0, min($end->getTimestamp(), $closing->getTimestamp()) - max($start->getTimestamp(), $opening->getTimestamp()));
+                $day->modify('+1 day');
+            }
+            $price = $price * $time / 3600;
+        }
+        if (! $gross) {
+            $price *= 1 + $this->need('rate') / 100;
+        }
+        $gross = 1;
+
+        return [
+            'description' => $this->need('name'),
+            'quantity' => $this->isHourly() ? null : $amount,
+            'time' => $time,
+            'price' => (int) round($price),
+            'rate' => $this->need('rate'),
+            'gross' => $gross,
+        ];
+    }
 
 }

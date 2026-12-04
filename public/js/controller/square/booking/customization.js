@@ -89,7 +89,7 @@
 
             $(".sb-product").each(function(index, element) {
                 var spid = $(element).data("spid");
-                var value = $(element).val();
+                var value = element.type === "checkbox" && !element.checked ? 0 : $(element).val();
 
                 if (value > 0) {
                     products += spid + ":" + value + ",";

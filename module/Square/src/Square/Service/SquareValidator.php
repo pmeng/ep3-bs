@@ -310,6 +310,12 @@ class SquareValidator extends AbstractService
             $bookable = false;
         }
 
+        if ($user && $user->get('status') !== 'admin' &&
+            Changeover::hasConflict($this->reservationManager, $this->bookingManager, $square, $user->need('uid'), $dateStart, $dateEnd)) {
+            $bookable = false;
+            $notBookableReason = 'Zwischen Buchungen unterschiedlicher Benutzer ist ein Wechselpuffer erforderlich.';
+        }
+
         /* Check for maximum active bookings limitation */
 
         if ($user) {
@@ -416,7 +422,9 @@ class SquareValidator extends AbstractService
         $reservationStartDate = new DateTime($reservation->need('date') . ' ' . $reservation->need('time_start'));
 
         $reservationCancelDate = new DateTime();
-        $reservationCancelDate->modify('+' . $squareCancelRange . ' sec');
+        if (!(int) $square->getMeta('billing.cancel.reduced-rate', 0) && !(int) $square->getMeta('billing.cancel.late-rate', 0)) {
+            $reservationCancelDate->modify('+' . $squareCancelRange . ' sec');
+        }
 
         if ($reservationStartDate > $reservationCancelDate) {
             return true;

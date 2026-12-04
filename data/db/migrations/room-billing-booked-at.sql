@@ -1,0 +1,1 @@
+ALTER TABLE bs_reservations ADD COLUMN booked_at DATETIME DEFAULT NULL AFTER bid;

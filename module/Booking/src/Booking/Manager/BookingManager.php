@@ -65,6 +65,10 @@ class BookingManager extends AbstractManager
 
                 if ($updates) {
                     $this->bookingTable->update($updates, array('bid' => $booking->get('bid')));
+                    if (array_intersect(array_keys($updates), ['uid','sid'])) {
+                        $stmt=$connection->getResource()->prepare('UPDATE bs_reservations SET booked_at=? WHERE bid=?');
+                        $stmt->execute([date('Y-m-d H:i:s'),$booking->get('bid')]);
+                    }
                 }
 
                 /* Determine new meta properties */

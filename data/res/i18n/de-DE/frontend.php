@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'Sign in with your existing account.' => 'Melden Sie sich mit Ihrem bestehenden Konto an.',
 
     'Today' => 'Heute',
     'Date' => 'Datum',
