@@ -179,6 +179,10 @@ class InvoicePdf
             }
             $y -= 14;
             $stream .= self::text($date, self::RIGHT, $y, 9, false, 'right');
+            $vatId = trim((string)($issuer['vat_id'] ?? ''));
+            if ($vatId !== '') {
+                $stream .= self::text('UID: '.$vatId, self::RIGHT, $y-13, 9, false, 'right');
+            }
             $recipientY = $y;
             foreach (self::wrap(trim($recipient['name']."\n".$recipient['address']), 260, 10) as $line) {
                 $stream .= self::text($line, self::LEFT, $recipientY, 10);
@@ -210,7 +214,7 @@ class InvoicePdf
             }
             $y -= $gap;
         };
-        $paragraph('Guten Tag '.$recipient['name'].',');
+        $paragraph(BillingService::recipientSalutation($recipient));
         $paragraph(($issuer['intro'] ?? '') ?: 'Für die Nutzung der Räumlichkeiten stelle ich Ihnen folgende Leistungen in Rechnung:');
         foreach ($invoice['warnings']??[] as $warning) $paragraph('Hinweis: '.$warning);
 

@@ -384,7 +384,7 @@ class BillingService
             if (!filter_var($snapshot['recipient']['email'],FILTER_VALIDATE_EMAIL)) throw new RuntimeException('Keine gültige Empfänger-E-Mail hinterlegt.');
             $from=$this->sm->get('Base\Manager\ConfigManager')->need('mail.address');
             $copies=$settings['copy_email']?[$settings['copy_mode']=>$settings['copy_email']]:[];
-            $this->sm->get('Base\Service\MailService')->sendPlain($from,$snapshot['issuer']['name'],$snapshot['issuer']['email'],null,$snapshot['recipient']['email'],$snapshot['recipient']['name'],'Rechnung '.$number,'Anbei Ihre Rechnung '.$number.'.',[
+            $this->sm->get('Base\Service\MailService')->sendPlain($from,$snapshot['issuer']['name'],$snapshot['issuer']['email'],null,$snapshot['recipient']['email'],$snapshot['recipient']['name'],'Rechnung '.$number,self::invoiceEmailBody($snapshot),[
                 ['name'=>$number.'.pdf','type'=>'application/pdf','content'=>InvoicePdf::render($invoice,$this->items($iid))]
             ],$copies);
             $this->markSent($iid);
@@ -404,11 +404,30 @@ class BillingService
         return $name !== '' ? $name : trim((string)$user->get('alias'));
     }
 
+    /** Use the billing recipient snapshot for consistent PDF and email salutations. */
+    public static function recipientSalutation(array $recipient): string
+    {
+        $name=trim((string)($recipient['lastname']??''));
+        if ($name === '') $name=trim((string)($recipient['name']??''));
+        if ($name !== '') {
+            if (($recipient['gender']??null) === 'female') return 'Sehr geehrte Frau '.$name.',';
+            if (($recipient['gender']??null) === 'male') return 'Sehr geehrter Herr '.$name.',';
+        }
+        return 'Sehr geehrte Damen und Herren,';
+    }
+
+    public static function invoiceEmailBody(array $snapshot): string
+    {
+        return self::recipientSalutation($snapshot['recipient'])
+            ."\n\nAnbei finden Sie die Rechnung für den vergangenen Zeitraum."
+            ."\n\nMit freundlichen Grüßen\n".$snapshot['issuer']['name'];
+    }
+
     private function invoiceSnapshot(int $uid,array $settings): array
     {
         $user=$this->sm->get('User\Manager\UserManager')->get($uid);
         $options=$this->sm->get('Base\Manager\OptionManager');
-            $snapshot=['recipient'=>['name'=>self::recipientName($user),'email'=>$user->get('email'),'address'=>trim($user->getMeta('street','')."\n".$user->getMeta('zip','').' '.$user->getMeta('city',''))],
+            $snapshot=['recipient'=>['name'=>self::recipientName($user),'gender'=>$user->getMeta('gender',''),'lastname'=>trim((string)$user->getMeta('lastname','')),'email'=>$user->get('email'),'address'=>trim($user->getMeta('street','')."\n".$user->getMeta('zip','').' '.$user->getMeta('city',''))],
                 'issuer'=>['name'=>$options->get('client.name.full',''),'address'=>$options->get('billing.issuer.address',''),'vat_id'=>$options->get('billing.issuer.vat-id',''),'email'=>$options->get('client.contact.email',''),'payment'=>$options->get('billing.issuer.payment',''),'tax_note'=>$options->get('billing.issuer.tax-note','')]];
         // Store the letterhead with the invoice so later configuration changes
         // do not change previously issued invoices.
