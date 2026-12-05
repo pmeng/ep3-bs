@@ -80,7 +80,7 @@ class BillingController extends AbstractActionController
         $download=$this->params()->fromQuery('pdf');
         if ($download) {
             $invoice=$billing->invoice((int)$download);
-            return $this->fileResponse('application/pdf',BillingService::number($invoice).'.pdf',InvoicePdf::render($invoice,$billing->items($invoice['iid'])));
+            return $this->fileResponse('application/pdf',BillingService::number($invoice).'.pdf',InvoicePdf::render($billing->invoiceForRendering($invoice),$billing->items($invoice['iid'])));
         }
         $groups=$billing->preview($period);
         if ($this->params()->fromQuery('csv')==='1') {

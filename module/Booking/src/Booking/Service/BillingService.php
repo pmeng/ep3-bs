@@ -378,6 +378,7 @@ class BillingService
             $this->rows('SELECT iid FROM bs_invoices WHERE iid=? FOR UPDATE',[$iid]);
             $invoice=$this->invoice($iid);
             if ($invoice['sent_at']) { $this->db->commit(); return false; }
+            $invoice=$this->invoiceForRendering($invoice);
             $snapshot=json_decode($invoice['snapshot'],true,512,JSON_THROW_ON_ERROR);
             $number=self::number($invoice);
             $settings=$this->invoiceSettings();
@@ -404,14 +405,55 @@ class BillingService
         return $name !== '' ? $name : trim((string)$user->get('alias'));
     }
 
+    private static function normalizedGender($gender): string
+    {
+        return match (strtolower(trim((string)$gender))) {
+            'female', 'frau', 'mrs', 'mrs.', 'ms', 'ms.' => 'female',
+            'male', 'herr', 'mr', 'mr.' => 'male',
+            'family', 'familie' => 'family',
+            'firm', 'firma' => 'firm',
+            default => '',
+        };
+    }
+
+    /**
+     * Old invoices predate the stored salutation fields. Add missing fields
+     * for display only, preserving the issued recipient name and all amounts.
+     */
+    public static function completeRecipientSalutation(array $recipient, ?\User\Entity\User $user): array
+    {
+        if (!$user) return $recipient;
+        if (self::normalizedGender($recipient['gender']??'') === '') {
+            $recipient['gender']=$user->getMeta('gender','');
+        }
+        // Do not substitute a different surname after a profile name change.
+        if (trim((string)($recipient['lastname']??'')) === ''
+            && in_array(trim((string)($recipient['name']??'')), [self::recipientName($user),trim((string)$user->get('alias'))], true)) {
+            $recipient['lastname']=trim((string)$user->getMeta('lastname',''));
+        }
+        return $recipient;
+    }
+
+    public function invoiceForRendering(array $invoice): array
+    {
+        $snapshot=json_decode($invoice['snapshot'],true,512,JSON_THROW_ON_ERROR);
+        $recipient=$snapshot['recipient'];
+        if (self::normalizedGender($recipient['gender']??'') === '' || trim((string)($recipient['lastname']??'')) === '') {
+            $user=$this->sm->get('User\Manager\UserManager')->get($invoice['uid'],false);
+            $snapshot['recipient']=self::completeRecipientSalutation($recipient,$user);
+            $invoice['snapshot']=json_encode($snapshot,JSON_THROW_ON_ERROR);
+        }
+        return $invoice;
+    }
+
     /** Use the billing recipient snapshot for consistent PDF and email salutations. */
     public static function recipientSalutation(array $recipient): string
     {
         $name=trim((string)($recipient['lastname']??''));
         if ($name === '') $name=trim((string)($recipient['name']??''));
         if ($name !== '') {
-            if (($recipient['gender']??null) === 'female') return 'Sehr geehrte Frau '.$name.',';
-            if (($recipient['gender']??null) === 'male') return 'Sehr geehrter Herr '.$name.',';
+            if (self::normalizedGender($recipient['gender']??'') === 'female') return 'Sehr geehrte Frau '.$name.',';
+            if (self::normalizedGender($recipient['gender']??'') === 'male') return 'Sehr geehrter Herr '.$name.',';
         }
         return 'Sehr geehrte Damen und Herren,';
     }

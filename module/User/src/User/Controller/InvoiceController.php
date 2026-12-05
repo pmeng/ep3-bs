@@ -21,7 +21,7 @@ class InvoiceController extends AbstractActionController
             }
             $response=$this->getResponse();
             $response->getHeaders()->addHeaderLine('Content-Type','application/pdf')->addHeaderLine('Content-Disposition','attachment; filename="'.BillingService::number($invoice).'.pdf"')->addHeaderLine('Cache-Control','private, no-store');
-            $response->setContent(InvoicePdf::render($invoice,$billing->items($invoice['iid'])));
+            $response->setContent(InvoicePdf::render($billing->invoiceForRendering($invoice),$billing->items($invoice['iid'])));
             return $response;
         }
         return ['invoices'=>$billing->invoices($user->need('uid'))];
