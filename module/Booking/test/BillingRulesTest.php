@@ -4,6 +4,10 @@ require __DIR__.'/../src/Booking/Service/InvoicePdf.php';
 require __DIR__.'/../src/Booking/Service/InvoiceLogo.php';
 require __DIR__.'/../../Square/src/Square/Service/Changeover.php';
 
+require __DIR__.'/../../Base/src/Base/Entity/AbstractEntity.php';
+require __DIR__.'/../../Base/src/Base/Entity/AbstractLocaleEntity.php';
+require __DIR__.'/../../Square/src/Square/Entity/Square.php';
+
 use Booking\Service\BillingService;
 use Booking\Service\InvoicePdf;
 use Booking\Service\InvoiceLogo;
@@ -12,6 +16,17 @@ use Square\Service\Changeover;
 function check($expected, $actual): void {
     if ($expected !== $actual) throw new RuntimeException(var_export([$expected,$actual],true));
 }
+$square = new \Square\Entity\Square([]);
+check(['free'=>48,'reduced'=>24,'reduced_rate'=>0,'late_rate'=>0], BillingService::cancellationRules($square));
+$square->setMeta('billing.cancel.free-hours','72');
+$square->setMeta('billing.cancel.reduced-hours','36');
+$square->setMeta('billing.cancel.reduced-rate','35');
+$square->setMeta('billing.cancel.late-rate','80');
+check(['free'=>72,'reduced'=>36,'reduced_rate'=>35,'late_rate'=>80], BillingService::cancellationRules($square));
+check(0,BillingService::feePercent(72*3600,72,36,35,80));
+check(35,BillingService::feePercent(72*3600-1,72,36,35,80));
+check(35,BillingService::feePercent(36*3600,72,36,35,80));
+check(80,BillingService::feePercent(36*3600-1,72,36,35,80));
 check(0,BillingService::feePercent(48*3600,48,24,50,100));
 check(50,BillingService::feePercent(48*3600-1,48,24,50,100));
 check(50,BillingService::feePercent(24*3600,48,24,50,100));

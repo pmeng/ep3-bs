@@ -41,6 +41,14 @@ class BillingService
         return [$start, $end];
     }
 
+    public static function cancellationRules(\Square\Entity\Square $square): array
+    {
+        return ['free'=>(int)$square->getMeta('billing.cancel.free-hours',48),
+            'reduced'=>(int)$square->getMeta('billing.cancel.reduced-hours',24),
+            'reduced_rate'=>(int)$square->getMeta('billing.cancel.reduced-rate',0),
+            'late_rate'=>(int)$square->getMeta('billing.cancel.late-rate',0)];
+    }
+
     public static function feePercent(int $lead, int $free, int $reduced, int $reducedRate, int $lateRate): int
     {
         if ($lead >= $free * 3600) return 0;
@@ -128,10 +136,7 @@ class BillingService
         if (!$booking || $booking['status']==='cancelled') return $quote;
         $square=$this->sm->get('Square\Manager\SquareManager')->get($booking['sid']);
         $now=new DateTime();
-        $rules=['free'=>(int)$square->getMeta('billing.cancel.free-hours',48),
-            'reduced'=>(int)$square->getMeta('billing.cancel.reduced-hours',24),
-            'reduced_rate'=>(int)$square->getMeta('billing.cancel.reduced-rate',0),
-            'late_rate'=>(int)$square->getMeta('billing.cancel.late-rate',0)];
+        $rules=self::cancellationRules($square);
         $quote['rules']=$rules;
         $rows=$this->rows('SELECT * FROM bs_reservations WHERE bid=?'.($rid!==null?' AND rid=?':''),$rid!==null?[$bid,$rid]:[$bid]);
         foreach ($rows as $r) {

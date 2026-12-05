@@ -35,7 +35,7 @@ class BookingController extends AbstractActionController
             return $this->redirect()->toRoute('user/login');
         }
 
-        if (! $byproducts['bookable']) {
+        if (! $byproducts['bookable'] || $byproducts['square']->need('status') === 'readonly') {
             throw new RuntimeException(sprintf($this->t('This %s is already occupied'), $this->option('subject.square.type')));
         }
 
@@ -76,13 +76,13 @@ class BookingController extends AbstractActionController
             $byproducts['url'] = $this->url()->fromRoute('square/booking/confirmation', [], ['query' => $query]);
         }
 
-        if (! $byproducts['bookable']) {
+        if (! $byproducts['bookable'] || $byproducts['square']->need('status') === 'readonly') {
             throw new RuntimeException(sprintf($this->t('This %s is already occupied'), $this->option('subject.square.type')));
         }
 
         /* Check passed quantity */
 
-        if (! (is_numeric($quantityParam) && $quantityParam > 0)) {
+        if (! (is_scalar($quantityParam) && ctype_digit((string)$quantityParam) && (int)$quantityParam > 0)) {
             throw new RuntimeException(sprintf($this->t('Invalid %s-amount choosen'), $this->option('subject.square.unit')));
         }
 
@@ -92,6 +92,18 @@ class BookingController extends AbstractActionController
             throw new RuntimeException(sprintf($this->t('Too many %s for this %s choosen'), $this->option('subject.square.unit.plural'), $this->option('subject.square.type')));
         }
 
+        $reviewQuantity = false;
+        $postedQuantity = $this->params()->fromPost('bf-quantity');
+        if ($postedQuantity !== null) {
+            if (!is_scalar($postedQuantity) || !ctype_digit((string)$postedQuantity) || (int)$postedQuantity < 1
+                || (int)$postedQuantity > $square->need('capacity') - $byproducts['quantity']) {
+                throw new RuntimeException('Ungültige Buchungsmenge.');
+            }
+            $reviewQuantity = (int)$postedQuantity !== (int)$quantityParam;
+            $quantityParam = (int)$postedQuantity;
+            $query['q'] = $quantityParam;
+            $byproducts['url'] = $this->url()->fromRoute('square/booking/confirmation', [], ['query' => $query]);
+        }
         $byproducts['quantityChoosen'] = $quantityParam;
 
         $equipmentMode=\Booking\Service\EquipmentPolicy::mode($user);
@@ -106,7 +118,7 @@ class BookingController extends AbstractActionController
         }
         $products=\Booking\Service\EquipmentPolicy::resolve($serviceManager,$user,$square,$byproducts['dateStart'],$selection);
         // Reprice an edited selection before accepting a binding booking.
-        $reviewEquipment = false;
+        $reviewEquipment = $reviewQuantity || $this->params()->fromPost('bf-equipment-preview') !== null;
         if ($equipmentMode === 'choice' && $this->params()->fromPost('bf-equipment-present') === '1') {
             $submitted = $this->params()->fromPost('bf-equipment', []);
             $amounts = static function (array $items): array {
@@ -118,7 +130,7 @@ class BookingController extends AbstractActionController
             $previous = $amounts($products);
             $products = \Booking\Service\EquipmentPolicy::resolve($serviceManager, $user, $square, $byproducts['dateStart'], $submitted);
             $current = $amounts($products);
-            $reviewEquipment = $previous !== $current || $this->params()->fromPost('bf-equipment-preview') !== null;
+            $reviewEquipment = $reviewEquipment || $previous !== $current;
             if ($reviewEquipment) {
                 $pairs = [];
                 foreach ($current as $id => $amount) $pairs[] = $id . ':' . $amount;
@@ -145,6 +157,31 @@ class BookingController extends AbstractActionController
             $playerNames = null;
         }
 
+        // The first modal includes participant fields; keep the legacy query format
+        // for links from the former customization step.
+        if ($this->getRequest()->isPost() && $this->params()->fromPost('bf-participants-present') === '1') {
+            $playerNames = [];
+            $mode = $square->getMeta('capacity-ask-names');
+            if ($mode) {
+                $required = str_starts_with($mode, 'required');
+                for ($i = 2; $i <= (int)$quantityParam; $i++) {
+                    $fields = ['name'];
+                    if (str_contains($mode, '-email')) $fields[] = 'email';
+                    if (str_contains($mode, '-phone')) $fields[] = 'phone';
+                    foreach ($fields as $suffix) {
+                        $field = 'sb-player-' . $suffix . '-' . $i;
+                        $value = $this->params()->fromPost($field, '');
+                        if (!is_string($value)) throw new RuntimeException('Ungültige Teilnehmerangaben.');
+                        $value = trim($value);
+                        if (!$reviewEquipment && (($required && !$value) || ($suffix === 'name' && $value && (strlen($value) < 5 || !str_contains($value, ' '))))) {
+                            $byproducts['message'] = 'Bitte geben Sie die erforderlichen Teilnehmerangaben einschließlich vollständiger Vor- und Nachnamen ein.';
+                        }
+                        if ($value !== '') $playerNames[] = ['name' => $field, 'value' => $value];
+                    }
+                }
+            }
+        }
+        $byproducts['playerNames'] = $playerNames ?: [];
         /* Check booking form submission */
 
         $acceptRulesDocument = $this->params()->fromPost('bf-accept-rules-document');
@@ -216,7 +253,7 @@ class BookingController extends AbstractActionController
             }
         }
 
-        return $this->ajaxViewModel($byproducts);
+        return $this->ajaxViewModel($byproducts, null, 'square/booking/confirmation');
     }
 
     public function cancellationAction()

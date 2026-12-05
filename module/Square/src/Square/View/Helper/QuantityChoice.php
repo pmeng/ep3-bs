@@ -16,8 +16,9 @@ class QuantityChoice extends AbstractHelper
         $this->optionManager = $optionManager;
     }
 
-    public function __invoke(Square $square, array $bookings)
+    public function __invoke(Square $square, array $bookings, $selected = 1, array $playerNames = [])
     {
+        $names = array_column($playerNames, 'value', 'name');
         $quantityAvailable = $square->need('capacity');
 
         foreach ($bookings as $booking) {
@@ -31,10 +32,10 @@ class QuantityChoice extends AbstractHelper
         $html .= sprintf($view->t('How many %s?'), $this->optionManager->need('subject.square.unit.plural'));
         $html .= '</label>';
 
-        $html .= '<select id="sb-quantity" style="min-width: 64px;">';
+        $html .= '<select name="bf-quantity" id="sb-quantity" style="min-width: 64px;">';
 
         for ($i = 1; $i <= $quantityAvailable; $i++) {
-            $html .= sprintf('<option value="%1$s">%1$s</option>', $i);
+            $html .= sprintf('<option value="%1$s" %2$s>%1$s</option>', $i, $i == $selected ? 'selected' : '');
         }
 
         $html .= '</select>';
@@ -67,20 +68,20 @@ class QuantityChoice extends AbstractHelper
             for ($i = 2; $i <= $quantityAvailable; $i++) {
                 $html .= sprintf('<div class="sb-player-name sb-player-name-%s" style="margin-bottom: 4px;">', $i);
 
-                $html .= sprintf('<input type="text" name="sb-player-name-%1$s" id="sb-name-%1$s" value="" placeholder="%1$s. %2$s" style="min-width: 160px;">',
-                    $i, $this->view->translate('Player\'s name'));
+                $html .= sprintf('<input type="text" name="sb-player-name-%1$s" id="sb-name-%1$s" value="%3$s" placeholder="%1$s. %2$s" style="min-width: 160px;">',
+                    $i, $this->view->translate('Player\'s name'), $view->escapeHtmlAttr($names['sb-player-name-'.$i] ?? ''));
 
                 if (isset($askNamesSegments[2]) && $askNamesSegments[2] == 'email') {
 
-                    $html .= sprintf(' <input type="text" name="sb-player-email-%1$s" id="sb-player-email-%1$s" value="" placeholder="...%2$s" style="min-width: 160px;">',
-                        $i, $this->view->translate('and email address'));
+                    $html .= sprintf(' <input type="text" name="sb-player-email-%1$s" id="sb-player-email-%1$s" value="%3$s" placeholder="...%2$s" style="min-width: 160px;">',
+                        $i, $this->view->translate('and email address'), $view->escapeHtmlAttr($names['sb-player-email-'.$i] ?? ''));
                 }
 
                 if ((isset($askNamesSegments[2]) && $askNamesSegments[2] == 'phone') ||
                     (isset($askNamesSegments[3]) && $askNamesSegments[3] == 'phone')) {
 
-                    $html .= sprintf(' <input type="text" name="sb-player-phone-%1$s" id="sb-player-phone-%1$s" value="" placeholder="...%2$s" style="min-width: 160px;">',
-                        $i, $this->view->translate('and phone number'));
+                    $html .= sprintf(' <input type="text" name="sb-player-phone-%1$s" id="sb-player-phone-%1$s" value="%3$s" placeholder="...%2$s" style="min-width: 160px;">',
+                        $i, $this->view->translate('and phone number'), $view->escapeHtmlAttr($names['sb-player-phone-'.$i] ?? ''));
                 }
 
                 $html .= '</div>';
