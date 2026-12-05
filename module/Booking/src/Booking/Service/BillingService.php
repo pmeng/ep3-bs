@@ -311,11 +311,22 @@ class BillingService
         } catch (\Throwable $e) { if ($this->db->inTransaction()) $this->db->rollBack(); throw $e; }
     }
 
+    public static function recipientName(\User\Entity\User $user): string
+    {
+        // Company and family profiles store their billing name in "name".
+        if (in_array($user->getMeta('gender'), ['firm','family'], true)) {
+            $name=trim((string)$user->getMeta('name',''));
+        } else {
+            $name=trim(trim((string)$user->getMeta('firstname','')).' '.trim((string)$user->getMeta('lastname','')));
+        }
+        return $name !== '' ? $name : trim((string)$user->get('alias'));
+    }
+
     private function invoiceSnapshot(int $uid,array $settings): array
     {
         $user=$this->sm->get('User\Manager\UserManager')->get($uid);
         $options=$this->sm->get('Base\Manager\OptionManager');
-            $snapshot=['recipient'=>['name'=>$user->get('alias'),'email'=>$user->get('email'),'address'=>trim($user->getMeta('street','')."\n".$user->getMeta('zip','').' '.$user->getMeta('city',''))],
+            $snapshot=['recipient'=>['name'=>self::recipientName($user),'email'=>$user->get('email'),'address'=>trim($user->getMeta('street','')."\n".$user->getMeta('zip','').' '.$user->getMeta('city',''))],
                 'issuer'=>['name'=>$options->get('client.name.full',''),'address'=>$options->get('billing.issuer.address',''),'vat_id'=>$options->get('billing.issuer.vat-id',''),'email'=>$options->get('client.contact.email',''),'payment'=>$options->get('billing.issuer.payment',''),'tax_note'=>$options->get('billing.issuer.tax-note','')]];
         // Store the letterhead with the invoice so later configuration changes
         // do not change previously issued invoices.
