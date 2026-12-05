@@ -20,7 +20,7 @@ if ($square->need('status') == 'readonly') {
         echo $this->ajaxAwareScript('js/controller/square/index.free.min.js');
         echo $this->squareTimeBlockChoice($this->dateStart, $this->dateEnd, $square);
 
-        if ($square->need('capacity') > 1 || $this->products) {
+        if ($square->need('capacity') > 1) {
             $route = 'square/booking/customization';
         } else {
             $route = 'square/booking/confirmation';

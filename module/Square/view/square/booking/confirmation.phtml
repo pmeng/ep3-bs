@@ -7,6 +7,7 @@ $dateStart = $this->dateStart;
 $dateEnd = $this->dateEnd;
 
 $bookingTypeTitles = $this->bookingTypeTitles;
+$formValues = $this->formValues ?: [];
 
 $this->setup(array(
     'title' => sprintf('%s-%s', $squareType, $this->t('Booking')),
@@ -21,7 +22,7 @@ $this->setup(array(
 
 <div class="padded">
 
-    <form method="post" action="<?= $this->url ?>">
+    <form method="post" action="<?= $this->escapeHtmlAttr($this->url) ?>">
 
         <?php
 
@@ -36,7 +37,17 @@ $this->setup(array(
         ?>
 
         <?php if ($this->equipmentMode==='choice' && $this->equipmentAvailable): ?>
-            <p class="centered-text"><a class="default-button squarebox-internal-link" href="<?= $this->escapeHtmlAttr($this->url('square/booking/customization',[],['query'=>['ds'=>$dateStart->format('Y-m-d'),'de'=>$dateEnd->format('Y-m-d'),'ts'=>$dateStart->format('H:i'),'te'=>$dateEnd->format('H:i'),'s'=>$square->need('sid')]])) ?>">Zusatzausstattung wählen / ändern</a></p>
+            <h2>Zusatzausstattung</h2>
+            <input type="hidden" name="bf-equipment-present" value="1">
+            <div class="sandbox"><?= $this->squareProductChoice($square, $dateStart, $this->products) ?></div>
+            <p>Wählen Sie die gewünschte Ausstattung aus. Bei einer Änderung wird vor der verbindlichen Buchung die Preisübersicht aktualisiert.</p>
+            <?php if ($this->equipmentReviewed): ?>
+                <p class="green">Auswahl übernommen. Bitte prüfen Sie die aktualisierte Übersicht und bestätigen Sie die Buchung.</p>
+            <?php endif; ?>
+            <button type="submit" name="bf-equipment-preview" value="1" class="default-button">Auswahl übernehmen</button>
+            <div class="separator separator-line"></div>
+        <?php elseif ($this->equipmentMode==='choice'): ?>
+            <p>Für diesen Raum und Termin ist keine Zusatzausstattung verfügbar.</p>
         <?php elseif ($this->equipmentMode==='fixed'): ?>
             <p>Die für Ihr Konto fest hinterlegte Ausstattung wird automatisch berücksichtigt.</p>
         <?php elseif ($this->equipmentMode==='none'): ?>
@@ -56,7 +67,7 @@ $this->setup(array(
             </p>
 
             <div style="margin-left: 32px;">
-                <input type="checkbox" name="bf-accept-rules-document" id="bf-accept-rules-document">
+                <input type="checkbox" name="bf-accept-rules-document" id="bf-accept-rules-document" <?= ($formValues['bf-accept-rules-document'] ?? '') === 'on' ? 'checked' : '' ?>>
                 <label for="bf-accept-rules-document"><?= sprintf($this->t('Yes, I have %1$sread and accepted%2$s the "%3$s"'), '<b>', '</b>', $square->getMeta('rules.document.name', $this->t('Rules-document'))) ?></label>
             </div>
 
@@ -71,7 +82,7 @@ $this->setup(array(
             <div style="margin-left: 32px;"><?= $square->getMeta('rules.text') ?></div>
 
             <div style="margin-left: 32px;">
-                <input type="checkbox" name="bf-accept-rules-text" id="bf-accept-rules-text">
+                <input type="checkbox" name="bf-accept-rules-text" id="bf-accept-rules-text" <?= ($formValues['bf-accept-rules-text'] ?? '') === 'on' ? 'checked' : '' ?>>
                 <label for="bf-accept-rules-text"><?= sprintf($this->t('Yes, I have %sread and accepted%s these rules and notes'), '<b>', '</b>') ?></label>
             </div>
 
@@ -83,7 +94,7 @@ $this->setup(array(
 
             <label for="bf-custom-name"><?= $this->t('Booking name') ?></label>
 
-            <input type="text" name="bf-custom-name" id="bf-custom-name" maxlength="64" style="width: 100%;">
+            <input type="text" name="bf-custom-name" id="bf-custom-name" maxlength="64" value="<?= $this->escapeHtmlAttr($formValues['bf-custom-name'] ?? '') ?>" style="width: 100%;">
 
             <div class="separator separator-line"></div>
 
@@ -97,7 +108,7 @@ $this->setup(array(
                 <option value=""><?= $this->t('- none -') ?></option>
 
                 <?php foreach ($bookingTypeTitles as $slug => $title): ?>
-                    <option value="<?= $this->escapeHtmlAttr($slug) ?>"><?= $this->escapeHtml($title) ?></option>
+                    <option value="<?= $this->escapeHtmlAttr($slug) ?>" <?= ($formValues['bf-type'] ?? '') === $slug ? 'selected' : '' ?>><?= $this->escapeHtml($title) ?></option>
                 <?php endforeach; ?>
             </select>
 
@@ -107,7 +118,7 @@ $this->setup(array(
 
         <?php if ($square->get('allow_notes')): ?>
 
-            <textarea name="bf-user-notes" placeholder="Optionale Anmerkungen" style="width: 100%; height: 3.1rem"></textarea>
+            <textarea name="bf-user-notes" placeholder="Optionale Anmerkungen" style="width: 100%; height: 3.1rem"><?= $this->escapeHtml($formValues['bf-user-notes'] ?? '') ?></textarea>
 
             <div class="separator separator-line"></div>
 
