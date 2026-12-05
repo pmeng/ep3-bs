@@ -127,7 +127,7 @@ $this->setup(array(
         <div class="separator separator-line"></div>
         <h2>Stornierte Buchungen und Zeitabschnitte</h2>
         <p>Stornierte Termine bleiben hier sichtbar. Eine Stornogebühr wird erst nach dem ursprünglichen Termin endgültig berechnet, da eine Wiedervermietung die Gebühr reduzieren kann.</p>
-        <?= $this->partial('booking/cancellation-history.phtml', ['cancellations'=>$this->cancellations, 'squareManager'=>$this->squareManager]) ?>
+        <?= $this->partial('square/booking/cancellation-history.phtml', ['cancellations'=>$this->cancellations, 'squareManager'=>$this->squareManager]) ?>
     <?php endif; ?>
 
 </div>

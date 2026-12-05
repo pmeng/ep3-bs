@@ -97,7 +97,7 @@ $invoiceSettings=$this->invoiceSettings;
 <?php if ($group['cancellations']): ?>
     <h3 style="margin-top:12px">Stornierte Buchungen (<?= count($group['cancellations']) ?>)</h3>
     <p class="small-text gray">Vorläufige Gebühren sind noch nicht in der Rechnungssumme enthalten. Die endgültige Gebühr berücksichtigt die Wiedervermietung.</p>
-    <?= $this->partial('booking/cancellation-history.phtml', ['cancellations'=>$group['cancellations'], 'squareManager'=>$this->squareManager]) ?>
+    <?= $this->partial('square/booking/cancellation-history.phtml', ['cancellations'=>$group['cancellations'], 'squareManager'=>$this->squareManager]) ?>
 <?php endif; ?>
 </div>
 <?php endforeach; ?>
