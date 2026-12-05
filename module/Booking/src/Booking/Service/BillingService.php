@@ -9,6 +9,7 @@ use Zend\ServiceManager\ServiceLocatorInterface;
 
 class BillingService
 {
+    const HOURLY_META_KEY = 'billing.net-hourly-rates';
     private PDO $db;
     private $sm;
 
@@ -89,7 +90,65 @@ class BillingService
         $square = $this->sm->get('Square\Manager\SquareManager')->get($booking['sid']);
         $price = $this->sm->get('Square\Manager\SquarePricingManager')->getFinalPricingInRange(clone $start, clone $end, $square, $booking['quantity']);
         if (!$price) return [];
-        return [['description' => $square->get('name'), 'price' => (int)$price['price'], 'rate' => (int)$price['rate']]];
+        return [['description' => $square->get('name'), 'price' => (int)$price['price'], 'rate' => (int)$price['rate'], 'net_hourly_cents'=>$price['net_hourly_cents']??null]];
+    }
+
+    private function bookingMetaMap(int $bid, string $key): array
+    {
+        $value=$this->rows('SELECT value FROM bs_bookings_meta WHERE bid=? AND `key`=? ORDER BY bmid DESC LIMIT 1',[$bid,$key])[0]['value']??'{}';
+        $map=json_decode($value,true);
+        return is_array($map)?$map:[];
+    }
+
+    /**
+     * Legacy bills did not store their tariff. Recover it only from a matching
+     * configured rule/product and the original (not allocated) bill total.
+     * Never divide the rounded charge by the billed duration.
+     */
+    private function billHourlyRate(array $booking, array $bill, DateTime $start, DateTime $end): ?int
+    {
+        $bid=(int)$booking['bid']; $bbid=$bill['bbid']??null;
+        if ($bbid) {
+            $rates=$this->bookingMetaMap($bid,self::HOURLY_META_KEY);
+            if (array_key_exists($bbid,$rates)) return $rates[$bbid]===null?null:(int)$rates[$bbid];
+            $stored=$this->rows('SELECT * FROM bs_bookings_bills WHERE bid=? AND bbid=?',[$bid,$bbid])[0]??null;
+            if ($stored) $bill=$stored;
+        }
+        $square=$this->sm->get('Square\Manager\SquareManager')->get($booking['sid'],false);
+        if (!$square) return null;
+        $productMap=$this->bookingMetaMap($bid,EquipmentService::META_KEY);
+        if ($bbid && isset($productMap[$bbid])) {
+            $product=$this->sm->get('Square\Manager\SquareProductManager')->get($productMap[$bbid],false);
+            if (!$product || !$product->isHourly() || empty($bill['time'])) return null;
+            $rate=$product->getNetHourlyCents();
+            $gross=(int)round($product->need('price')*$bill['time']/3600*($product->need('gross')?1:1+$product->need('rate')/100));
+            return $gross===(int)$bill['price'] && (int)$product->need('rate')===(int)$bill['rate'] ? $rate : null;
+        }
+        // A generated room line has its service interval. Older fallback
+        // room lines without it can be matched against the reservation.
+        if ($bbid && (empty($bill['quantity']) || empty($bill['time']))) return null;
+        if (!empty($bill['service_start']) && !empty($bill['service_end'])) {
+            $start=new DateTime($bill['service_start']); $end=new DateTime($bill['service_end']);
+        } elseif ($bbid && (empty($bill['quantity']) || empty($bill['time'])
+            || (int)$bill['time']!==$end->getTimestamp()-$start->getTimestamp())) return null;
+        if ($start >= $end) return null;
+        try {
+            $price=$this->sm->get('Square\Manager\SquarePricingManager')->getFinalPricingInRange(clone $start,clone $end,$square,$booking['quantity']);
+            if ($price && (int)$price['price']===(int)$bill['price'] && (int)$price['rate']===(int)$bill['rate']) {
+                return $price['net_hourly_cents']??null;
+            }
+        } catch (\Throwable $error) {
+            // No unambiguous original room tariff available.
+        }
+        return null;
+    }
+
+    private function cancellationHourlyRate(array $row, array $line): ?int
+    {
+        if (array_key_exists('net_hourly_cents',$line)) return $line['net_hourly_cents']===null?null:(int)$line['net_hourly_cents'];
+        $booking=$this->rows('SELECT * FROM bs_bookings WHERE bid=?',[$row['bid']])[0]??null;
+        if (!$booking) return null;
+        return $this->billHourlyRate($booking,$line,new DateTime($row['starts_at']),new DateTime($row['ends_at']));
     }
 
     /**
@@ -98,7 +157,7 @@ class BillingService
      */
     private function lines(array $booking, DateTime $start, DateTime $end): array
     {
-        $bills = $this->rows('SELECT bbid, description, price, rate, service_start, service_end FROM bs_bookings_bills WHERE bid=? ORDER BY bbid', [$booking['bid']]);
+        $bills = $this->rows('SELECT bbid, description, price, rate, service_start, service_end, quantity, time, gross FROM bs_bookings_bills WHERE bid=? ORDER BY bbid', [$booking['bid']]);
         if (!$bills) return $this->pricing($booking, $start, $end);
         $ranges = [];
         foreach ($this->rows('SELECT date,time_start,time_end FROM bs_reservations WHERE bid=?', [$booking['bid']]) as $r) {
@@ -126,6 +185,7 @@ class BillingService
         if (!$total || !$length) return [];
         $allocated = [];
         foreach ($bills as $bill) {
+            $bill['net_hourly_cents']=$this->billHourlyRate($booking,$bill,$start,$end);
             $amount = (int)$bill['price'];
             if ($bill['service_start'] && $bill['service_end']) {
                 $a=strtotime($bill['service_start']); $b=strtotime($bill['service_end']);
@@ -179,11 +239,11 @@ class BillingService
         }
     }
 
-    private function item(string $source, string $date, string $description, int $gross, int $rate): array
+    private function item(string $source, string $date, string $description, int $gross, int $rate, ?int $hourly=null): array
     {
         $net = (int) round($gross * 100 / (100 + $rate));
         return ['source_key'=>$source,'service_date'=>$date,'description'=>$description,'total_cents'=>$gross,
-            'net_cents'=>$net,'tax_cents'=>$gross-$net,'vat_rate'=>$rate];
+            'net_cents'=>$net,'tax_cents'=>$gross-$net,'vat_rate'=>$rate,'net_hourly_cents'=>$hourly];
     }
 
     public static function month(string $period): DateTime
@@ -231,7 +291,7 @@ class BillingService
                 $cost=(int)round((int)$line['price']*$fee/100*$uncovered/max(1,$b-$a));
                 $amount+=$cost;
                 if (!$provisional && $cost) $items[]=$this->item('c:'.$row['cid'].':'.$i,date('Y-m-d',$a),
-                    ($completed ? 'Raumnutzung ' : 'Stornogebühr '.$fee.'% ('.round($uncovered/60).' Min.) ').$line['description'],$cost,(int)$line['rate']);
+                    ($completed ? 'Raumnutzung ' : 'Stornogebühr '.$fee.'% ('.round($uncovered/60).' Min.) ').$line['description'],$cost,(int)$line['rate'],$this->cancellationHourlyRate($row,$line));
             }
             $invoiced=false;
             $invoice=$this->rows('SELECT iid,issued_at FROM bs_invoices WHERE uid=? AND period=?',
@@ -284,7 +344,7 @@ class BillingService
             if (!$lines) { $warnings[$row['uid']][]=$row['date'].' '.$row['time_start'].' – Buchung #'.$row['bid'].' ohne eindeutige Preisposition'; $result[$row['uid']] ??= []; }
             foreach ($lines as $i=>$line) {
                 $result[$row['uid']][]=$this->item('r:'.$row['rid'].':'.($line['bbid']??('fallback-'.$i)),$row['date'],
-                    $a->format('H:i').'–'.$b->format('H:i').' '.$line['description'],(int)$line['price'],(int)$line['rate']);
+                    $a->format('H:i').'–'.$b->format('H:i').' '.$line['description'],(int)$line['price'],(int)$line['rate'],$line['net_hourly_cents']??null);
             }
         }
         $cancellations=[];
@@ -513,6 +573,7 @@ class BillingService
             if ($group['warnings']) throw new RuntimeException('Bitte zuerst fehlende Preispositionen klären.');
             $settings=$this->invoiceSettings();
             $snapshot=$this->invoiceSnapshot($uid,$settings);
+            $snapshot['item_hourly_rates']=array_column($group['items'],'net_hourly_cents','source_key');
             if (!$snapshot['issuer']['name'] || !$snapshot['issuer']['address'] || !$snapshot['recipient']['name'] || !$snapshot['recipient']['address']) throw new RuntimeException('Bitte vollständige Rechnungssteller- und Empfängeradresse hinterlegen.');
             $issuedAt=new DateTime();
             $number=$this->nextInvoiceNumber($settings,(int)$issuedAt->format('Y'));
@@ -534,7 +595,36 @@ class BillingService
         return (int)$this->rows("SELECT COUNT(*) AS n FROM bs_reservations r JOIN bs_bookings b ON b.bid=r.bid WHERE r.date>=? AND r.date<? AND b.status='cancelled' AND NOT EXISTS (SELECT 1 FROM bs_billing_cancellations c WHERE c.bid=b.bid AND c.rid=r.rid)",[$start->format('Y-m-d'),$end->format('Y-m-d')])[0]['n'];
     }
 
-    public function items(int $iid): array { return $this->rows('SELECT * FROM bs_invoice_items WHERE iid=? ORDER BY service_date,id',[$iid]); }
+    public function items(int $iid): array
+    {
+        $items=$this->rows('SELECT * FROM bs_invoice_items WHERE iid=? ORDER BY service_date,id',[$iid]);
+        $snapshot=json_decode($this->rows('SELECT snapshot FROM bs_invoices WHERE iid=?',[$iid])[0]['snapshot']??'{}',true);
+        $rates=$snapshot['item_hourly_rates']??[];
+        if (!is_array($rates)) $rates=[];
+        foreach ($items as &$item) {
+            $source=$item['source_key'];
+            if (array_key_exists($source,$rates)) { $item['net_hourly_cents']=$rates[$source]; continue; }
+            $item['net_hourly_cents']=null;
+            if (preg_match('/^c:(\d+):(\d+)$/D',$source,$m)) {
+                $row=$this->rows('SELECT * FROM bs_billing_cancellations WHERE cid=?',[$m[1]])[0]??null;
+                if (!$row) continue;
+                $lines=json_decode($row['original_lines'],true);
+                if (isset($lines[$m[2]])) $item['net_hourly_cents']=$this->cancellationHourlyRate($row,$lines[$m[2]]);
+            } elseif (preg_match('/^r:(\d+):(.+)$/D',$source,$m)) {
+                $row=$this->rows('SELECT r.*, b.sid,b.quantity FROM bs_reservations r JOIN bs_bookings b ON b.bid=r.bid WHERE r.rid=?',[$m[1]])[0]??null;
+                if (!$row) continue;
+                [$a,$b]=self::interval($row);
+                foreach ($this->lines($row,$a,$b) as $i=>$line) {
+                    if ((string)($line['bbid']??('fallback-'.$i))===$m[2] && (int)$line['price']===(int)$item['total_cents']) {
+                        $item['net_hourly_cents']=$line['net_hourly_cents']??null;
+                        break;
+                    }
+                }
+            }
+        }
+        unset($item);
+        return $items;
+    }
     public function invoices(int $uid): array { return $this->rows('SELECT i.*, COALESCE((SELECT SUM(amount_cents) FROM bs_invoice_payments p WHERE p.iid=i.iid),0) paid_cents FROM bs_invoices i WHERE uid=? ORDER BY period DESC',[$uid]); }
     public function invoice(int $iid): array
     {

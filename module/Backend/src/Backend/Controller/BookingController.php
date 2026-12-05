@@ -540,7 +540,7 @@ class BookingController extends AbstractActionController
                             $squareType, $squareName,
                             $dateRangeHelper($dateTimeStart, $dateTimeEnd));
 
-                        $bookingBillManager->save(new Booking\Bill(array(
+                        $bill=$bookingBillManager->save(new Booking\Bill(array(
                             'bid' => $bid,
                             'description' => $description,
                             'quantity' => $booking->get('quantity'),
@@ -552,11 +552,14 @@ class BookingController extends AbstractActionController
                             'service_end' => $dateTimeEnd->format('Y-m-d H:i:s'),
                         )));
 
+                        $hourlyRates[$bill->need('bbid')]=$pricing['net_hourly_cents']??null;
                         $created = true;
                     }
                 }
 
                 if ($created) {
+                    $booking->setMeta(\Booking\Service\BillingService::HOURLY_META_KEY,json_encode($hourlyRates,JSON_THROW_ON_ERROR));
+                    $bookingManager->save($booking);
                     $this->flashMessenger()->addSuccessMessage('Booking-Bill position has been created');
                 } else {
                     $this->flashMessenger()->addErrorMessage('No Booking-Bill position has been created');
@@ -591,8 +594,12 @@ class BookingController extends AbstractActionController
             /* Check and save known (and new) bills */
 
             $bills[] = new Booking\Bill(['bid' => $bid]);
+            $hourlyRates=json_decode($booking->getMeta(\Booking\Service\BillingService::HOURLY_META_KEY,'{}'),true)?:[];
+            $hourlyChanged=false;
 
             foreach ($bills as $bill) {
+                $oldRateFields=[];
+                foreach (['price','time','quantity','rate','gross'] as $field) $oldRateFields[$field]=$bill->get($field);
 
                 $bbid = $bill->get('bbid', 'new');
 
@@ -631,7 +638,21 @@ class BookingController extends AbstractActionController
 
                 if ($description && is_numeric($price) && is_numeric($vatRate) && is_numeric($vatGross)) {
                     $bookingBillManager->save($bill);
+                    $changed=$bbid==='new';
+                    foreach ($oldRateFields as $field=>$oldValue) {
+                        if ($oldValue != $bill->get($field)) $changed=true;
+                    }
+                    if ($changed) {
+                        // A manually altered line no longer represents the original tariff.
+                        $hourlyRates[$bill->need('bbid')]=null;
+                        $hourlyChanged=true;
+                    }
                 }
+            }
+
+            if ($hourlyChanged) {
+                $booking->setMeta(\Booking\Service\BillingService::HOURLY_META_KEY,json_encode($hourlyRates,JSON_THROW_ON_ERROR));
+                $bookingManager->save($booking);
             }
 
             $save = $this->params()->fromPost('ebf-save');

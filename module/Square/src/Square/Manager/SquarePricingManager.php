@@ -406,6 +406,13 @@ class SquarePricingManager extends AbstractManager
                     $price *= $quantity;
                 }
 
+                // Keep the actual configured net hourly rate before rounding the line total.
+                $hourly = $rule->price * 3600 / $rule->per_time_block;
+                if ($rule->gross) $hourly *= 100 / (100 + $rule->rate);
+                if ($rule->per_quantity) $hourly *= $quantity;
+                $hourly = (int)round($hourly);
+                if (!array_key_exists('net_hourly_cents',$pricing)) $pricing['net_hourly_cents']=$hourly;
+                elseif ($pricing['net_hourly_cents']!==$hourly) $pricing['net_hourly_cents']=null;
                 $pricing['price'] += $price;
 
                 /* Sum up time in seconds */
@@ -469,6 +476,9 @@ class SquarePricingManager extends AbstractManager
             $finalPricing = $this->getFinalPricing($walkingDate, $walkingTimeStart, $walkingTimeEnd, $square, $quantity);
 
             if ($finalPricing) {
+                $hourly=$finalPricing['net_hourly_cents']??null;
+                if (!array_key_exists('net_hourly_cents',$finalPricingInRange)) $finalPricingInRange['net_hourly_cents']=$hourly;
+                elseif ($finalPricingInRange['net_hourly_cents']!==$hourly) $finalPricingInRange['net_hourly_cents']=null;
                 if (! isset($finalPricingInRange['price'])) {
                     $finalPricingInRange['price'] = $finalPricing['price'];
                 } else {

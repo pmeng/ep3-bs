@@ -217,6 +217,7 @@ class BookingController extends AbstractActionController
                 foreach ($products as $product) {
                     $bill = new Bill($product->getBillData($byproducts['dateStart'], $byproducts['dateEnd'], $square));
                     $bill->setExtra('equipment-product-id',$product->need('spid'));
+                    $bill->setExtra('net-hourly-cents',$product->getNetHourlyCents());
                     $bills[] = $bill;
                 }
 

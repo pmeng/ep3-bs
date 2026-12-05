@@ -92,16 +92,19 @@ class BookingService extends AbstractService
                 if (!$pricing) continue;
                 $dateRangeHelper = $this->viewHelperManager->get('DateRange');
                 $description = sprintf('%s %s, %s', $this->optionManager->need('subject.square.type'), $this->t($square->need('name')), $dateRangeHelper($start,$end));
-                array_unshift($bills, new Bill([
+                $roomBill = new Bill([
                     'description'=>$description,'quantity'=>$quantity,'time'=>$pricing['seconds'],
                     'price'=>$pricing['price'],'rate'=>$pricing['rate'],'gross'=>1,
                     'service_start'=>$start->format('Y-m-d H:i:s'),'service_end'=>$end->format('Y-m-d H:i:s'),
-                ]));
+                ]);
+                $roomBill->setExtra('net-hourly-cents',$pricing['net_hourly_cents']??null);
+                array_unshift($bills,$roomBill);
             }
 
             if ($bills) {
                 $extraBills = array();
                 $equipmentMap = [];
+                $hourlyRates = [];
 
                 foreach ($bills as $bill) {
                     if (! ($bill instanceof Bill)) {
@@ -113,14 +116,14 @@ class BookingService extends AbstractService
                     $this->billManager->save($bill);
 
                     $extraBills[$bill->need('bbid')] = $bill;
+                    $hourlyRates[$bill->need('bbid')] = $bill->getExtra('net-hourly-cents');
                     if ($bill->getExtra('equipment-product-id')) $equipmentMap[$bill->need('bbid')] = (int)$bill->getExtra('equipment-product-id');
                 }
 
                 $booking->setExtra('bills', $extraBills);
-                if ($equipmentMap) {
-                    $booking->setMeta(EquipmentService::META_KEY,json_encode($equipmentMap,JSON_THROW_ON_ERROR));
-                    $this->bookingManager->save($booking);
-                }
+                if ($equipmentMap) $booking->setMeta(EquipmentService::META_KEY,json_encode($equipmentMap,JSON_THROW_ON_ERROR));
+                $booking->setMeta(BillingService::HOURLY_META_KEY,json_encode($hourlyRates,JSON_THROW_ON_ERROR));
+                $this->bookingManager->save($booking);
             }
 
             if ($transaction) {

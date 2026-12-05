@@ -34,6 +34,13 @@ class SquareProduct extends AbstractEntity
     }
 
     /** Calculate equipment cost for the booked time, excluding overnight closures. */
+    public function getNetHourlyCents(): ?int
+    {
+        if (!$this->isHourly()) return null;
+        $price=(int)$this->need('price')*(int)$this->getExtra('amount',1);
+        return $this->need('gross') ? (int)round($price*100/(100+$this->need('rate'))) : $price;
+    }
+
     public function getBillData(\DateTime $start, \DateTime $end, Square $square): array
     {
         $amount = (int) $this->needExtra('amount');

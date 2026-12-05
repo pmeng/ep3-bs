@@ -84,8 +84,8 @@ class InvoicePdf
 
     /**
      * Recorded descriptions carry the original booked time range. Display its
-     * duration and an effective net hourly rate, not a mutable tariff. For a
-     * cancellation use the charged duration and the recorded net fee.
+     * duration and the configured hourly rate captured by billing. Never
+     * derive a tariff from a rounded line total.
      */
     private static function row(array $item, callable $money): array
     {
@@ -96,13 +96,12 @@ class InvoicePdf
             if ($minutes <= 0) $minutes += 1440;
             if ($minutes > 0 && $minutes <= 1440) {
                 $duration = rtrim(rtrim(number_format($minutes/60, 2, ',', ''), '0'), ',');
-                $unit = $money((int)round((int)$item['net_cents']*60/$minutes));
             }
         } elseif (preg_match('/^Stornogebühr\s+\d+%\s+\((\d+) Min\.\)/u', $description, $m)) {
             $minutes = (int)$m[1];
             $duration = rtrim(rtrim(number_format($minutes/60, 2, ',', ''), '0'), ',');
-            if ($minutes > 0) $unit = $money((int)round((int)$item['net_cents']*60/$minutes));
         }
+        if (isset($item['net_hourly_cents'])) $unit=$money((int)$item['net_hourly_cents']);
         if ((int)$item['vat_rate'] !== 0) $description .= ' (USt '.(int)$item['vat_rate'].' %)';
         return [$description, self::date($item['service_date']), $duration, $unit, $money((int)$item['net_cents'])];
     }
