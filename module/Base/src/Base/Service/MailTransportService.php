@@ -33,6 +33,7 @@ class MailTransportService extends AbstractService
                     break;
                 case 'smtp':
                 case 'smtp-tls':
+                case 'smtp-ssl':
                     $optionsArray = array(
                         'host' => $this->configManager->need('mail.host'),
                         'connection_class' => $this->configManager->need('mail.auth'),
@@ -45,6 +46,9 @@ class MailTransportService extends AbstractService
                     if ($mailType == 'smtp-tls') {
                         $optionsArray['port'] = 587;
                         $optionsArray['connection_config']['ssl'] = 'tls';
+                    } elseif ($mailType == 'smtp-ssl') {
+                        $optionsArray['port'] = 465;
+                        $optionsArray['connection_config']['ssl'] = 'ssl';
                     }
 
                     $optionPort = $this->configManager->get('mail.port');

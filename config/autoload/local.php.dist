@@ -16,7 +16,7 @@ return [
         'port' => null,
     ],
     'mail' => [
-        'type' => 'sendmail', // or 'smtp' or 'smtp-tls' (or 'file', to not send, but save to file (data/mails/))
+        'type' => 'sendmail', // or 'smtp' or 'smtp-tls' (STARTTLS, 587) or 'smtp-ssl' (implicit TLS, 465) (or 'file', to not send, but save to file (data/mails/))
         'address' => 'info@bookings.example.com',
             // Make sure 'bookings.example.com' matches the hosting domain when using type 'sendmail'
 
