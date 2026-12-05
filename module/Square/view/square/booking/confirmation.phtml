@@ -156,30 +156,30 @@ $this->setup(array(
         <section class="small-text" style="margin-bottom: 16px;">
             <h2>Stornobedingungen</h2>
             <?php
-            $cancelRange = (int)$square->need('range_cancel');
+            $cancelRange = \Booking\Service\BillingService::onlineCancellationLeadTime($square);
             $rules = \Booking\Service\BillingService::cancellationRules($square);
             ?>
             <p>Die Buchung ist verbindlich.</p>
-            <?php if ($rules['reduced_rate'] || $rules['late_rate']): ?>
-                <ul>
-                    <li>Mindestens <?= $rules['free'] ?> Stunden vor Beginn: 0 % (kostenfrei).</li>
-                    <?php if ($rules['free'] > $rules['reduced']): ?>
-                        <li>Mindestens <?= $rules['reduced'] ?>, aber weniger als <?= $rules['free'] ?> Stunden vor Beginn: <?= $rules['reduced_rate'] ?> % Stornogebühr.</li>
-                    <?php endif; ?>
-                    <?php if ($rules['reduced'] > 0): ?>
-                        <li>Weniger als <?= $rules['reduced'] ?> Stunden vor Beginn: <?= $rules['late_rate'] ?> % Stornogebühr.</li>
-                    <?php endif; ?>
-                </ul>
-                <p>Gebühren fallen nur für den nicht erneut gebuchten Anteil der stornierten Zeit an.</p>
-                <?php if ($cancelRange): ?>
-                    <p>Eine Online-Stornierung ist bis vor Terminbeginn möglich.</p>
-                <?php else: ?>
-                    <p>Eine Online-Stornierung ist für diesen Raum nicht möglich. Bitte wenden Sie sich an die Administration.</p>
+            <p>Für zulässige Stornierungen vor Terminbeginn gilt folgende Gebührenstaffel:</p>
+            <ul>
+                <li>Mindestens <?= $rules['free'] ?> Stunden vor Beginn: 0 % (kostenfrei).</li>
+                <?php if ($rules['free'] > $rules['reduced']): ?>
+                    <li>Mindestens <?= $rules['reduced'] ?>, aber weniger als <?= $rules['free'] ?> Stunden vor Beginn: <?= $rules['reduced_rate'] ?> % Stornogebühr.</li>
                 <?php endif; ?>
-            <?php elseif (!$cancelRange): ?>
-                <p>Eine Online-Stornierung ist für diesen Raum nicht möglich.</p>
+                <?php if ($rules['reduced'] > 0): ?>
+                    <li>Weniger als <?= $rules['reduced'] ?> Stunden vor Beginn: <?= $rules['late_rate'] ?> % Stornogebühr.</li>
+                <?php endif; ?>
+            </ul>
+            <?php if (!$rules['reduced_rate'] && !$rules['late_rate']): ?>
+                <p>Für diesen Raum sind derzeit keine Stornogebühren hinterlegt (0 %).</p>
+            <?php endif; ?>
+            <p>Stornogebühren fallen nur für den nicht erneut gebuchten Anteil der stornierten Zeit an. Bei vollständiger Wiedervermietung entfällt die Gebühr; bei teilweiser Wiedervermietung wird sie anteilig reduziert. Der endgültige Betrag steht nach dem Termin fest.</p>
+            <?php if ($cancelRange === null): ?>
+                <p>Eine Online-Stornierung ist für diesen Raum nicht möglich. Bitte wenden Sie sich an die Administration.</p>
+            <?php elseif ($cancelRange === 0): ?>
+                <p>Eine Online-Stornierung ist bis vor Terminbeginn möglich.</p>
             <?php else: ?>
-                <p>Kostenfreie Online-Stornierung bis <?= $this->prettyTime($cancelRange) ?> vor Beginn. Danach ist keine Online-Stornierung mehr möglich.</p>
+                <p>Online-Stornierung ist bis <?= $this->prettyTime($cancelRange) ?> vor Beginn möglich. Danach ist keine Online-Stornierung mehr möglich.</p>
             <?php endif; ?>
         </section>
 

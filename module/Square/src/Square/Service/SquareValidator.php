@@ -406,9 +406,9 @@ class SquareValidator extends AbstractService
         }
 
         $square = $this->squareManager->get($booking->need('sid'));
-        $squareCancelRange = $square->get('range_cancel');
+        $squareCancelRange = \Booking\Service\BillingService::onlineCancellationLeadTime($square);
 
-        if (! $squareCancelRange) {
+        if ($squareCancelRange === null) {
             return false;
         }
 
@@ -422,7 +422,7 @@ class SquareValidator extends AbstractService
         $reservationStartDate = new DateTime($reservation->need('date') . ' ' . $reservation->need('time_start'));
 
         $reservationCancelDate = new DateTime();
-        if (!(int) $square->getMeta('billing.cancel.reduced-rate', 0) && !(int) $square->getMeta('billing.cancel.late-rate', 0)) {
+        if ($squareCancelRange > 0) {
             $reservationCancelDate->modify('+' . $squareCancelRange . ' sec');
         }
 

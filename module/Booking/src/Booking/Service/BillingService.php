@@ -49,6 +49,18 @@ class BillingService
             'late_rate'=>(int)$square->getMeta('billing.cancel.late-rate',0)];
     }
 
+    /**
+     * The online-cancellation deadline is distinct from the fee schedule.
+     * Null disables online cancellation; zero allows it until the start.
+     */
+    public static function onlineCancellationLeadTime(\Square\Entity\Square $square): ?int
+    {
+        $range=(int)$square->get('range_cancel');
+        if ($range <= 0) return null;
+        $rules=self::cancellationRules($square);
+        return ($rules['reduced_rate'] || $rules['late_rate']) ? 0 : $range;
+    }
+
     public static function feePercent(int $lead, int $free, int $reduced, int $reducedRate, int $lateRate): int
     {
         if ($lead >= $free * 3600) return 0;
