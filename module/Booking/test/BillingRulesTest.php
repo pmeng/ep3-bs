@@ -6,6 +6,7 @@ require __DIR__.'/../../Square/src/Square/Service/Changeover.php';
 
 require __DIR__.'/../../Base/src/Base/Entity/AbstractEntity.php';
 require __DIR__.'/../../Base/src/Base/Entity/AbstractLocaleEntity.php';
+require __DIR__.'/../../User/src/User/Entity/User.php';
 require __DIR__.'/../../Square/src/Square/Entity/Square.php';
 
 use Booking\Service\BillingService;
@@ -16,6 +17,14 @@ use Square\Service\Changeover;
 function check($expected, $actual): void {
     if ($expected !== $actual) throw new RuntimeException(var_export([$expected,$actual],true));
 }
+$recipient = new \User\Entity\User(['alias'=>'test-alias']);
+check('test-alias', BillingService::recipientName($recipient));
+$recipient->setMeta('firstname',' Anna ');
+$recipient->setMeta('lastname',' Musterfrau ');
+check('Anna Musterfrau', BillingService::recipientName($recipient));
+$recipient->setMeta('gender','firm');
+$recipient->setMeta('name','Praxis Muster GmbH');
+check('Praxis Muster GmbH', BillingService::recipientName($recipient));
 $square = new \Square\Entity\Square([]);
 check(['free'=>48,'reduced'=>24,'reduced_rate'=>0,'late_rate'=>0], BillingService::cancellationRules($square));
 $square->setMeta('billing.cancel.free-hours','72');
