@@ -18,16 +18,18 @@ $issuer = [
 $invoice = [
     'invoice_number'=>'TH-26001', 'issued_at'=>'2026-12-05', 'period'=>'2026-09-01',
     'currency'=>'EUR', 'net_cents'=>2103, 'tax_cents'=>0, 'total_cents'=>2103,
-    'snapshot'=>json_encode(['issuer'=>$issuer,'recipient'=>['name'=>'Test Empfänger','address'=>"Testweg 1\n1010 Wien"]]),
+    'snapshot'=>json_encode(['issuer'=>$issuer,'recipient'=>['name'=>'Test Empfänger','gender'=>'female','lastname'=>'Musterfrau','address'=>"Testweg 1\n1010 Wien"]]),
 ];
 $items = [
     ['description'=>'10:00–11:30 Nutzungsgebühr', 'service_date'=>'2026-09-18', 'net_cents'=>1262, 'tax_cents'=>0,'vat_rate'=>0,'total_cents'=>1262],
     ['description'=>'Stornogebühr 50% (60 Min.) Raum', 'service_date'=>'2026-09-28', 'net_cents'=>841, 'tax_cents'=>0,'vat_rate'=>0,'total_cents'=>841],
 ];
 $pdf = InvoicePdf::render($invoice,$items);
-foreach (['Honorarnote Nr. TH-26001','18.09.2026','1,5','8,41','12,62','21,03','Musterstadt, 05.12.2026','Honorarsumme:','Testbank','Dr. Test','Test Einleitung'] as $expected) {
+foreach (['Honorarnote Nr. TH-26001','18.09.2026','1,5','8,41','12,62','21,03','Musterstadt, 05.12.2026','UID: TEST','Sehr geehrte Frau Musterfrau,','Honorarsumme:','Testbank','Dr. Test','Test Einleitung'] as $expected) {
     ensure(str_contains($pdf,$expected), 'Missing PDF field: '.$expected);
 }
+ensure(!str_contains($pdf,'Guten Tag'), 'Old greeting must not appear');
+ensure(strpos($pdf,'UID: TEST')>strpos($pdf,'Musterstadt, 05.12.2026'), 'UID must follow the date');
 ensure(str_contains($pdf,'/Count 1 '), 'Short invoice must fit on one page');
 foreach (['(MAIL)','(WEB)','(TEL)','(PRAXIS)','(UID)','test@example.com','example.com','12345'] as $removed) {
     ensure(!str_contains($pdf,$removed), 'Unexpected automatic contact footer: '.$removed);
@@ -44,6 +46,7 @@ $draft['snapshot']=json_encode(['issuer'=>$issuer,'recipient'=>['name'=>'Test Em
 $noFooter=InvoicePdf::render($draft,array_merge(...array_fill(0,4,$items)));
 ensure(!str_contains($noFooter,'(BANKVERBINDUNG)'), 'No footer without configured bank details');
 ensure(!str_contains($noFooter,'(MAIL)'), 'No automatic footer in preview');
+ensure(str_contains($noFooter,'Sehr geehrte Damen und Herren,'), 'Neutral greeting for legacy snapshots');
 ensure(str_contains($noFooter,'/Count 1 '), 'Removing the footer should leave room for more positions');
 $large = array_merge(...array_fill(0,40,$items));
 $invoice['net_cents'] = $invoice['total_cents'] = 2103*40;

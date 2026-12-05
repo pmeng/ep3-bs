@@ -25,6 +25,11 @@ check('Anna Musterfrau', BillingService::recipientName($recipient));
 $recipient->setMeta('gender','firm');
 $recipient->setMeta('name','Praxis Muster GmbH');
 check('Praxis Muster GmbH', BillingService::recipientName($recipient));
+check('Sehr geehrte Frau Musterfrau,', BillingService::recipientSalutation(['gender'=>'female','name'=>'Anna Musterfrau','lastname'=>'Musterfrau']));
+check('Sehr geehrter Herr Muster,', BillingService::recipientSalutation(['gender'=>'male','name'=>'Max Muster','lastname'=>'Muster']));
+check('Sehr geehrte Damen und Herren,', BillingService::recipientSalutation(['name'=>'Test']));
+check("Sehr geehrte Frau Musterfrau,\n\nAnbei finden Sie die Rechnung für den vergangenen Zeitraum.\n\nMit freundlichen Grüßen\nOrdination Dr. Beispiel",
+    BillingService::invoiceEmailBody(['recipient'=>['gender'=>'female','name'=>'Anna Musterfrau','lastname'=>'Musterfrau'],'issuer'=>['name'=>'Ordination Dr. Beispiel']]));
 $square = new \Square\Entity\Square(['range_cancel'=>36]);
 check(36,BillingService::onlineCancellationLeadTime($square));
 check(['free'=>48,'reduced'=>24,'reduced_rate'=>0,'late_rate'=>0], BillingService::cancellationRules($square));
