@@ -42,7 +42,10 @@ class BillingController extends AbstractActionController
                         'copy_email'=>$this->params()->fromPost('copy_email',$invoiceSettings['copy_email']),
                         'copy_mode'=>$this->params()->fromPost('copy_mode',$invoiceSettings['copy_mode']),
                     ],$logo);
-                    foreach (['address','vat-id','payment','tax-note'] as $field) $options->set('billing.issuer.'.$field, trim((string)$this->params()->fromPost($field,'')));
+                    foreach (['address','vat-id','payment','tax-note','place','signature','intro','bank-details'] as $field) {
+                        $value=$this->params()->fromPost($field);
+                        if (is_string($value)) $options->set('billing.issuer.'.$field, trim($value));
+                    }
                 } elseif ($action==='issue') {
                     if (!$options->get('billing.issuer.address')) throw new \RuntimeException('Bitte zuerst die Rechnungssteller-Adresse hinterlegen.');
                     $iid=$billing->issue($period,(int)$this->params()->fromPost('uid'));
@@ -93,7 +96,7 @@ class BillingController extends AbstractActionController
         foreach ($groups as &$group) if ($group['invoice']) $group['invoice']=$billing->invoice($group['invoice']['iid']);
         return ['month'=>$period,'groups'=>$groups,'token'=>$session->token,'error'=>$error,'notice'=>$notice,'invoiceSettings'=>$invoiceSettings,'legacyCancellations'=>$billing->legacyCancellations($period),
             'canIssue'=>(clone BillingService::month($period))->modify('+1 month')<=new \DateTime(),
-            'settings'=>['address'=>$options->get('billing.issuer.address',''),'vat-id'=>$options->get('billing.issuer.vat-id',''),'payment'=>$options->get('billing.issuer.payment',''),'tax-note'=>$options->get('billing.issuer.tax-note','')]];
+            'settings'=>['address'=>$options->get('billing.issuer.address',''),'vat-id'=>$options->get('billing.issuer.vat-id',''),'payment'=>$options->get('billing.issuer.payment',''),'tax-note'=>$options->get('billing.issuer.tax-note',''),'place'=>$options->get('billing.issuer.place',''),'signature'=>$options->get('billing.issuer.signature',''),'intro'=>$options->get('billing.issuer.intro',''),'bank-details'=>$options->get('billing.issuer.bank-details','')]];
     }
 
     private function fileResponse(string $type,string $name,string $contents,bool $inline=false)

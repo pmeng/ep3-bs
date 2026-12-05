@@ -312,6 +312,13 @@ class BillingService
         $options=$this->sm->get('Base\Manager\OptionManager');
             $snapshot=['recipient'=>['name'=>$user->get('alias'),'email'=>$user->get('email'),'address'=>trim($user->getMeta('street','')."\n".$user->getMeta('zip','').' '.$user->getMeta('city',''))],
                 'issuer'=>['name'=>$options->get('client.name.full',''),'address'=>$options->get('billing.issuer.address',''),'vat_id'=>$options->get('billing.issuer.vat-id',''),'email'=>$options->get('client.contact.email',''),'payment'=>$options->get('billing.issuer.payment',''),'tax_note'=>$options->get('billing.issuer.tax-note','')]];
+        // Store the letterhead with the invoice so later configuration changes
+        // do not change previously issued invoices.
+        $snapshot['issuer']['website']=$options->get('client.website','');
+        $snapshot['issuer']['phone']=$options->get('client.contact.phone','');
+        foreach (['place'=>'place','signature'=>'signature','intro'=>'intro','bank-details'=>'bank_details'] as $option=>$key) {
+            $snapshot['issuer'][$key]=$options->get('billing.issuer.'.$option,'');
+        }
         $snapshot['logo']=$settings['logo']?base64_encode($settings['logo']):null;
         return $snapshot;
     }
