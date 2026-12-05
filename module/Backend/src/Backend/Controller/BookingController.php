@@ -141,14 +141,14 @@ class BookingController extends AbstractActionController
                     /* Update booking/reservation */
 
                     $savedBooking = $this->backendBookingUpdate($d['bf-rid'], $d['bf-user'], $d['bf-time-start'], $d['bf-time-end'], $d['bf-date-start'],
-                        $d['bf-sid'], $d['bf-status-billing'], $d['bf-quantity'], $d['bf-notes'], $params['editMode'], $d['bf-type'], $d['bf-custom-name']);
+                        $d['bf-sid'], $d['bf-status-billing'], $d['bf-quantity'], $d['bf-notes'], $params['editMode'], $d['bf-type'], $d['bf-custom-name'], $this->params()->fromPost('bf-equipment', []));
 
                 } else {
 
                     /* Create booking/reservation */
 
                     $savedBooking = $this->backendBookingCreate($d['bf-user'], $d['bf-time-start'], $d['bf-time-end'], $d['bf-date-start'], $d['bf-date-end'],
-                        $d['bf-repeat'], $d['bf-sid'], $d['bf-status-billing'], $d['bf-quantity'], $d['bf-notes'], $sessionUser->get('alias'), $d['bf-type'], $d['bf-custom-name']);
+                        $d['bf-repeat'], $d['bf-sid'], $d['bf-status-billing'], $d['bf-quantity'], $d['bf-notes'], $sessionUser->get('alias'), $d['bf-type'], $d['bf-custom-name'], $this->params()->fromPost('bf-equipment', []));
                 }
 
                 $this->flashMessenger()->addSuccessMessage('Booking has been saved');
@@ -233,7 +233,18 @@ class BookingController extends AbstractActionController
             $editForm->get('bf-quantity')->setOption('notes', $playerNameNotes);
         }
 
+        $equipment = [];
+        $equipmentBills = [];
+        if ($sessionUser->can('admin.booking')) {
+            if ($booking) $equipmentBills=$serviceManager->get('Booking\Manager\Booking\BillManager')->getBy(['bid'=>$booking->need('bid')]);
+            $locale=$this->config('i18n.locale');
+            foreach ($serviceManager->get('Square\Manager\SquareProductManager')->getAll('priority ASC') as $product) {
+                if (!$product->get('locale') || $product->get('locale')===$locale) $equipment[]=$product;
+            }
+        }
         return $this->ajaxViewModel(array_merge($params, array(
+            'equipment' => $equipment,
+            'equipmentBills' => $equipmentBills,
             'editForm' => $editForm,
             'booking' => $booking,
             'reservation' => $reservation,
@@ -460,6 +471,7 @@ class BookingController extends AbstractActionController
 
         return $this->ajaxViewModel(array(
             'rid' => $rid,
+            'cancellationQuote' => $editMode==='reservation' ? null : (new \Booking\Service\BillingService($serviceManager))->cancellationQuote((int)$booking->need('bid')),
             'cancelToken' => \Booking\Service\CancellationConfirmation::token(),
         ), null, $template);
     }

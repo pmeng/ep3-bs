@@ -32,7 +32,7 @@ class Update extends AbstractPlugin
     }
 
     public function __invoke($rid, $newUser, $newTimeStart, $newTimeEnd, $newDate, $newSquare,
-        $newStatusBilling, $newQuantity, $newNotes = null, $mode = null, $newType = null, $newCustomName = null)
+        $newStatusBilling, $newQuantity, $newNotes = null, $mode = null, $newType = null, $newCustomName = null, $equipment = [])
     {
         $controller = $this->getController();
         $controller->authorize('admin.booking');
@@ -121,6 +121,11 @@ class Update extends AbstractPlugin
                     [$start,$end] = \Booking\Service\BillingService::interval(['date'=>$current->need('date'),'time_start'=>$current->need('time_start'),'time_end'=>$current->need('time_end')]);
                     if (\Square\Service\Changeover::hasConflict($this->reservationManager,$this->bookingManager,$square,$booking->need('uid'),$start,$end)) throw new \RuntimeException('Wechselpuffer erforderlich.');
                 }
+            }
+            if ($equipment && (!is_array($equipment) || array_filter($equipment, static fn($value)=>$value!=='' && $value!=='0' && $value!==0))) {
+                $square = $this->squareManager->get($booking->need('sid'));
+                $targets = $mode === 'booking' ? $this->reservationManager->getBy(['bid'=>$booking->need('bid')]) : [$reservation];
+                (new \Booking\Service\EquipmentService($controller->getServiceLocator()))->add($booking,$square,$targets,$equipment);
             }
             if ($transaction) {
                 $this->connection->commit();

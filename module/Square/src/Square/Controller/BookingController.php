@@ -39,6 +39,8 @@ class BookingController extends AbstractActionController
             throw new RuntimeException(sprintf($this->t('This %s is already occupied'), $this->option('subject.square.type')));
         }
 
+        $byproducts['equipmentMode']=\Booking\Service\EquipmentPolicy::mode($user);
+        $byproducts['fixedEquipment']=$byproducts['equipmentMode']==='fixed' ? \Booking\Service\EquipmentPolicy::resolve($serviceManager,$user,$byproducts['square'],$byproducts['dateStart']) : [];
         return $this->ajaxViewModel($byproducts);
     }
 
@@ -92,52 +94,20 @@ class BookingController extends AbstractActionController
 
         $byproducts['quantityChoosen'] = $quantityParam;
 
-        /* Check passed products */
-
-        $products = array();
-
-        if (! ($productsParam === '0' || $productsParam === 0)) {
-            $productManager = $serviceManager->get('Square\Manager\SquareProductManager');
-            if (! is_string($productsParam)) {
-                throw new RuntimeException('Malformed product parameter passed');
-            }
-            $availableProducts = $productManager->getBySquare($square);
-            $productTuples = explode(',', $productsParam);
-
-            foreach ($productTuples as $productTuple) {
-                $productTupleParts = explode(':', $productTuple);
-
-                if (count($productTupleParts) != 2) {
-                    throw new RuntimeException('Malformed product parameter passed');
-                }
-
-                $spid = $productTupleParts[0];
-                $amount = $productTupleParts[1];
-
-                if (! (is_numeric($spid) && $spid > 0)) {
-                    throw new RuntimeException('Malformed product parameter passed');
-                }
-
-                if (! is_numeric($amount)) {
-                    throw new RuntimeException('Malformed product parameter passed');
-                }
-
-                $product = $availableProducts[$spid] ?? null;
-                if (! $product || ! $product->isAvailableOn($byproducts['dateStart'])) {
-                    throw new RuntimeException('This product is not available for this booking');
-                }
-                $productOptions = $product->isHourly() ? ['1'] : array_map('trim', explode(',', $product->need('options')));
-                if (! in_array($amount, $productOptions, true) || ! ctype_digit($amount) || (int) $amount <= 0) {
-                    throw new RuntimeException('Malformed product parameter passed');
-                }
-
-                $product->setExtra('amount', $amount);
-
-                $products[$spid] = $product;
+        $equipmentMode=\Booking\Service\EquipmentPolicy::mode($user);
+        $selection=[];
+        if ($equipmentMode==='choice' && !($productsParam==='0' || $productsParam===0)) {
+            if (!is_string($productsParam)) throw new RuntimeException('Malformed product parameter passed');
+            foreach (explode(',',$productsParam) as $tuple) {
+                $parts=explode(':',$tuple);
+                if (count($parts)!==2 || !ctype_digit($parts[0]) || !ctype_digit($parts[1])) throw new RuntimeException('Malformed product parameter passed');
+                $selection[$parts[0]]=$parts[1];
             }
         }
-
-        $byproducts['products'] = $products;
+        $products=\Booking\Service\EquipmentPolicy::resolve($serviceManager,$user,$square,$byproducts['dateStart'],$selection);
+        $byproducts['products']=$products;
+        $byproducts['equipmentMode']=$equipmentMode;
+        $byproducts['equipmentAvailable']=array_filter($serviceManager->get('Square\Manager\SquareProductManager')->getBySquare($square),fn($product)=>$product->isAvailableOn($byproducts['dateStart']));
 
         /* Check passed player names */
 
@@ -181,7 +151,9 @@ class BookingController extends AbstractActionController
                 $bills = array();
 
                 foreach ($products as $product) {
-                    $bills[] = new Bill($product->getBillData($byproducts['dateStart'], $byproducts['dateEnd'], $square));
+                    $bill = new Bill($product->getBillData($byproducts['dateStart'], $byproducts['dateEnd'], $square));
+                    $bill->setExtra('equipment-product-id',$product->need('spid'));
+                    $bills[] = $bill;
                 }
 
                 if ($square->get('allow_notes')) {
@@ -269,6 +241,7 @@ class BookingController extends AbstractActionController
 
         return $this->ajaxViewModel(array(
             'bid' => $bid,
+            'cancellationQuote' => (new \Booking\Service\BillingService($serviceManager))->cancellationQuote((int)$bid),
             'cancelToken' => \Booking\Service\CancellationConfirmation::token(),
             'origin' => $origin,
         ));
@@ -360,6 +333,8 @@ class BookingController extends AbstractActionController
 
         return $this->ajaxViewModel(array(
             'rid' => $rid,
+            'cancellationQuote' => (new \Booking\Service\BillingService($serviceManager))->cancellationQuote((int)$booking->need('bid'),(int)$rid),
+            'partialQuote' => $partial ? (new \Booking\Service\BillingService($serviceManager))->cancellationQuote((int)$booking->need('bid'),(int)$rid,$selectedStart,$selectedEnd) : null,
             'cancelToken' => \Booking\Service\CancellationConfirmation::token(),
             'origin' => $origin,
             'reservationStart' => substr($reservation->need('time_start'), 0, 5),

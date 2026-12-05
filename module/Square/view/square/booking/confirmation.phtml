@@ -35,6 +35,14 @@ $this->setup(array(
 
         ?>
 
+        <?php if ($this->equipmentMode==='choice' && $this->equipmentAvailable): ?>
+            <p class="centered-text"><a class="default-button squarebox-internal-link" href="<?= $this->escapeHtmlAttr($this->url('square/booking/customization',[],['query'=>['ds'=>$dateStart->format('Y-m-d'),'de'=>$dateEnd->format('Y-m-d'),'ts'=>$dateStart->format('H:i'),'te'=>$dateEnd->format('H:i'),'s'=>$square->need('sid')]])) ?>">Zusatzausstattung wählen / ändern</a></p>
+        <?php elseif ($this->equipmentMode==='fixed'): ?>
+            <p>Die für Ihr Konto fest hinterlegte Ausstattung wird automatisch berücksichtigt.</p>
+        <?php elseif ($this->equipmentMode==='none'): ?>
+            <p>Für Ihr Benutzerkonto ist keine Zusatzausstattung vorgesehen.</p>
+        <?php endif; ?>
+
         <?php if ($square->getMeta('rules.document.file')): ?>
 
             <p class="symbolic symbolic-warning"><b><?= $this->t('Please note') ?>:</b></p>

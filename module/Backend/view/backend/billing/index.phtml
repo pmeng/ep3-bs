@@ -72,13 +72,16 @@ $invoiceSettings=$this->invoiceSettings;
 <label>Vermerk <input name="reference"></label><button class="default-button">Zahlung erfassen</button>
 </form>
 <?php endif; ?>
-<?php elseif ($group['warnings']): ?><p class="red">Nicht fakturierbar: Bitte fehlende Preise prüfen.</p><ul><?php foreach ($group['warnings'] as $warning): ?><li><?= $esc($warning) ?></li><?php endforeach; ?></ul>
+<?php else: ?>
+<?php if ($group['items']): ?><a class="default-button" target="_blank" rel="noopener" href="<?= $esc($url.'&preview='.$group['uid']) ?>">Rechnungsvorschau (PDF)</a><?php endif; ?>
+<?php if ($group['warnings']): ?><p class="red">Nicht fakturierbar: Bitte fehlende Preise prüfen.</p><ul><?php foreach ($group['warnings'] as $warning): ?><li><?= $esc($warning) ?></li><?php endforeach; ?></ul>
 <?php elseif ($this->canIssue): ?>
 <form method="post" action="<?= $esc($url) ?>">
 <input type="hidden" name="token" value="<?= $esc($this->token) ?>"><input type="hidden" name="operation" value="issue"><input type="hidden" name="uid" value="<?= (int)$group['uid'] ?>">
 <button class="default-button" onclick="return confirm('Rechnung verbindlich ausstellen?')">Rechnung ausstellen<?= $invoiceSettings['auto_send']?' und versenden':'' ?></button>
 </form>
 <?php else: ?><p>Vorschau – noch nicht fakturierbar.</p><?php endif; ?>
+<?php endif; ?>
 <details><summary><?= count($group['items']) ?> Positionen</summary>
 <table class="bordered-table full-width">
 <tr><th>Datum</th><th>Leistung</th><th>Netto</th><th>USt</th><th>Brutto</th></tr>

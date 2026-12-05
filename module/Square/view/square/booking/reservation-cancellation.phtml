@@ -13,6 +13,10 @@ $this->setup([
         ? 'Do you want to cancel the whole reservation or only the selected block?'
         : 'Are you sure you want to cancel this reservation?') ?></span></p>
 
+    <?= $this->partial('square/booking/cancellation-fees.phtml',['quote'=>$this->cancellationQuote,'label'=>$this->partial?'Ganze Reservierung':'Stornogebühr']) ?>
+    <?php if ($this->partial): ?>
+        <?= $this->partial('square/booking/cancellation-fees.phtml',['quote'=>$this->partialQuote,'label'=>'Nur gewählter Zeitraum']) ?>
+    <?php endif; ?>
     <div>
         <form method="post" style="display:inline-block" action="<?= $this->url(
                 'square/booking/reservation-cancellation',

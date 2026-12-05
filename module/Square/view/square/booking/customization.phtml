@@ -35,9 +35,19 @@ echo $this->ajaxAwareScript('js/controller/square/booking/customization.min.js')
 
     <?php
 
-    $squareProducts = $this->squareProductChoice($square, $this->dateStart);
+    $squareProducts = $this->equipmentMode==='choice' ? $this->squareProductChoice($square, $this->dateStart) : null;
+    if ($this->equipmentMode==='fixed') {
+        echo '<h2>Zusatzausstattung (fest zugeordnet)</h2>';
+        foreach ($this->fixedEquipment as $product) echo '<p>'.$this->escapeHtml($product->need('name')).'</p>';
+        if (!$this->fixedEquipment) echo '<p>Keine für diesen Raum verfügbare feste Ausstattung.</p>';
+    } elseif ($this->equipmentMode==='none') {
+        echo '<p>Für Ihr Benutzerkonto ist keine Zusatzausstattung vorgesehen.</p>';
+    } elseif (!$squareProducts) {
+        echo '<p>Für diesen Raum und Termin ist keine Zusatzausstattung verfügbar.</p>';
+    }
 
     if ($squareProducts) {
+        echo '<h2>Zusatzausstattung</h2>';
         echo '<p class="gray"><em>' . $this->t('Consider our additional offers:') . '</em></p>';
         echo '<div class="sandbox">' . $squareProducts . '</div>';
         echo '<div class="separator separator-line"></div>';

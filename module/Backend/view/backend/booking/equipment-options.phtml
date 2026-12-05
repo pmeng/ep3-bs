@@ -1,0 +1,30 @@
+<?php
+// Shared catalog controls for administrative booking and user defaults.
+foreach ($this->products as $product):
+    $id=(int)$product->need('spid');
+    $room=(int)$product->get('sid',0);
+    $options=$product->isHourly()?['1']:array_map('trim',explode(',',$product->need('options')));
+    $value=(int)($this->values[$id]??0);
+    $price=(int)$product->need('price');
+    if (!$product->need('gross')) $price=(int)round($price*(1+$product->need('rate')/100));
+    $field=$this->prefix.'['.$id.']';
+    $inputId=$this->prefix.'-'.$id;
+?>
+<div data-equipment-room="<?= $room ?>" style="padding:5px 0">
+    <?php if ($options===['1']): ?>
+        <input type="checkbox" name="<?= $this->escapeHtmlAttr($field) ?>" id="<?= $this->escapeHtmlAttr($inputId) ?>" value="1" <?= $value===1?'checked':'' ?>>
+    <?php else: ?>
+        <select name="<?= $this->escapeHtmlAttr($field) ?>" id="<?= $this->escapeHtmlAttr($inputId) ?>">
+            <option value="0">0</option>
+            <?php foreach ($options as $quantity): if (!ctype_digit($quantity)||(int)$quantity<=0) continue; ?>
+                <option value="<?= (int)$quantity ?>" <?= $value===(int)$quantity?'selected':'' ?>><?= (int)$quantity ?></option>
+            <?php endforeach; ?>
+        </select>
+    <?php endif; ?>
+    <label for="<?= $this->escapeHtmlAttr($inputId) ?>"><?= $this->escapeHtml($product->need('name')) ?></label>
+    <?= $this->priceFormat($price,$product->need('rate'),1,null,null,$product->isHourly()?'per hour':'per item',false) ?>
+    <?php if (isset($this->squares)): ?>
+        <span class="gray">(<?= $room && isset($this->squares[$room])?$this->escapeHtml($this->squares[$room]->get('name')):'Alle Räume' ?>)</span>
+    <?php endif; ?>
+</div>
+<?php endforeach; ?>

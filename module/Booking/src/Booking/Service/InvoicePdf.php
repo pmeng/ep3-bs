@@ -8,10 +8,11 @@ class InvoicePdf
         $snapshot=json_decode($invoice['snapshot'],true,512,JSON_THROW_ON_ERROR);
         $issuer=$snapshot['issuer']; $recipient=$snapshot['recipient'];
         $money=fn($c)=>BillingService::money((int)$c).' '.$invoice['currency'];
-        $lines=[$issuer['name'], $issuer['address'], 'UID: '.$issuer['vat_id'], $issuer['email'], '',
-            'Rechnung '.BillingService::number($invoice), 'Ausgestellt: '.substr($invoice['issued_at'],0,10),
+        $lines=array_merge(!empty($invoice['preview'])?['VORSCHAU - KEINE RECHNUNG','Keine Rechnungsnummer vergeben.','']:[],[$issuer['name'], $issuer['address'], 'UID: '.$issuer['vat_id'], $issuer['email'], '',
+            'Rechnung '.BillingService::number($invoice), (!empty($invoice['preview'])?'Vorschau erstellt: ':'Ausgestellt: ').substr($invoice['issued_at'],0,10),
             'Leistungszeitraum: '.substr($invoice['period'],0,7), '',
-            $recipient['name'], $recipient['address'], '', 'Leistungen:'];
+            $recipient['name'], $recipient['address'], '', 'Leistungen:']);
+        foreach ($invoice['warnings']??[] as $warning) $lines[]='Hinweis: '.$warning;
         $taxGroups=[];
         foreach ($items as $item) {
             $lines[]=$item['service_date'].'  '.$item['description'];

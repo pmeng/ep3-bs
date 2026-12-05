@@ -169,6 +169,18 @@ $this->setup(array(
         </div>
     </div>
 
+    <?php if ($this->sessionUser->can('admin.booking')): ?>
+        <div id="bf-equipment-options" class="sandbox" style="clear:both;text-align:left;padding:12px 0">
+            <h2>Zusatzausstattung</h2>
+            <?php if ($this->equipmentBills): ?>
+                <p><strong>Bereits gespeicherte Abrechnungspositionen:</strong></p>
+                <ul><?php foreach ($this->equipmentBills as $item): ?><li><?= $this->escapeHtml($item->need('description')) ?> – <?= $this->currencyFormat($item->need('price')/100) ?></li><?php endforeach; ?></ul>
+            <?php endif; ?>
+            <p class="gray">Frei wählbare Ausstattung ankreuzen. Eine feste Benutzer-Vorgabe hat Vorrang. Bei bestehenden Buchungen werden nur zusätzliche Positionen hinzugefügt; vorhandene Positionen bleiben erhalten.</p>
+            <?= $this->partial('backend/booking/equipment-options.phtml',['products'=>$this->equipment,'prefix'=>'bf-equipment','values'=>[]]) ?>
+            <p id="bf-equipment-empty" class="gray">Für diesen Raum ist keine Zusatzausstattung konfiguriert.</p>
+        </div>
+    <?php endif; ?>
     <div class="centered-text" style="clear: both; padding-top: 16px; border-top: solid 1px #CCC;">
         <?php if ($this->sessionUser->can('admin.booking')): ?>
             <?= $this->formElement($form->get('bf-submit')) ?>
@@ -204,3 +216,4 @@ $this->setup(array(
 </div>
 
 <?= $this->ajaxAwareScript('js/controller/backend/booking/edit.min.js') ?>
+<?= $this->ajaxAwareScript('js/controller/backend/booking/equipment.js') ?>

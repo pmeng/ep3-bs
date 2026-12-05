@@ -1,0 +1,19 @@
+<?php
+$quote=$this->quote; $rules=$quote['rules'];
+?>
+<div class="panel" style="margin:12px 0;padding:10px;text-align:left">
+    <strong><?= $this->escapeHtml($this->label) ?></strong>
+    <?php if ($rules): ?>
+        <p class="small-text">Ab <?= (int)$rules['free'] ?> Stunden vorher: 0 % ·
+            <?= (int)$rules['reduced'] ?> bis unter <?= (int)$rules['free'] ?> Stunden: <?= (int)$rules['reduced_rate'] ?> % ·
+            Unter <?= (int)$rules['reduced'] ?> Stunden: <?= (int)$rules['late_rate'] ?> %.</p>
+    <?php endif; ?>
+    <?php foreach($quote['rows'] as $row): ?>
+        <p><?= $this->escapeHtml($row['start']) ?> –
+            <?= $this->escapeHtml(substr($row['end'],11,5)) ?>:
+            <?= $row['completed']?'Abgeschlossene Nutzung':((int)$row['fee_percent'].' % Stornogebühr') ?>
+            · <?= $row['unknown']?'Preis nicht ermittelbar':$this->currencyFormat($row['maximum']/100) ?></p>
+    <?php endforeach; ?>
+    <p><strong>Maximaler vorläufiger Betrag: <?= $this->currencyFormat($quote['maximum']/100) ?><?= $quote['unknown']?' (zzgl. noch nicht ermittelbarer Positionen)':'' ?></strong></p>
+    <p class="small-text gray">Die Gebühr wird nach der zum Stornozeitpunkt geltenden Frist berechnet. Bei Wiedervermietung wird sie anteilig reduziert; der endgültige Betrag steht nach dem Termin fest.</p>
+</div>

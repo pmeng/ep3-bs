@@ -11,7 +11,7 @@ $this->setup(array(
 <div class="padded centered-text">
     <p><span class="symbolic symbolic-warning"><?= $this->t('Are you sure you want to cancel this booking?') ?></span></p>
 
-    <p>Je nach Stornofrist und Wiedervermietung können Stornogebühren anfallen. Die endgültige Gebühr wird nach dem Termin ermittelt.</p>
+    <?= $this->partial('square/booking/cancellation-fees.phtml',['quote'=>$this->cancellationQuote,'label'=>'Stornogebühr']) ?>
 
     <div class="no-wrap">
         <form method="post" style="display:inline-block" action="<?= $this->url('square/booking/cancellation', [], ['query' => ['bid' => $this->bid, 'confirmed' => 'true']]) ?>">
