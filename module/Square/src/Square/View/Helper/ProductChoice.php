@@ -16,7 +16,7 @@ class ProductChoice extends AbstractHelper
         $this->squareProductManager = $squareProductManager;
     }
 
-    public function __invoke(Square $square, \DateTime $dateStart)
+    public function __invoke(Square $square, \DateTime $dateStart, array $selected = [])
     {
         $products = $this->squareProductManager->getBySquare($square);
 
@@ -41,16 +41,18 @@ class ProductChoice extends AbstractHelper
 
             $spid = $product->need('spid');
 
+            $amount = isset($selected[$spid]) ? (int) $selected[$spid]->needExtra('amount') : 0;
+            $fieldName = ' name="bf-equipment[' . $spid . ']"';
             $quantityOptions = array_map('trim', explode(',', $product->need('options')));
 
             $html .= '<td>';
             if ($product->isHourly() || $quantityOptions === ['1']) {
-                $html .= '<input type="checkbox" id="sb-product-' . $spid . '" class="sb-product" data-spid="' . $spid . '" value="1">';
+                $html .= '<input type="checkbox" id="sb-product-' . $spid . '" class="sb-product" data-spid="' . $spid . '"' . $fieldName . ' value="1"' . ($amount === 1 ? ' checked' : '') . '>';
             } else {
-                $html .= '<select id="sb-product-' . $spid . '" class="sb-product" data-spid="' . $spid . '">';
-                $html .= '<option value="0" selected="selected">' . $view->t('None') . '</option>';
+                $html .= '<select id="sb-product-' . $spid . '" class="sb-product" data-spid="' . $spid . '"' . $fieldName . '>';
+                $html .= '<option value="0"' . ($amount === 0 ? ' selected' : '') . '>' . $view->t('None') . '</option>';
                 foreach ($quantityOptions as $quantityOption) {
-                    $html .= '<option value="' . (int) $quantityOption . '">' . (int) $quantityOption . '</option>';
+                    $html .= '<option value="' . (int) $quantityOption . '"' . ($amount === (int) $quantityOption ? ' selected' : '') . '>' . (int) $quantityOption . '</option>';
                 }
                 $html .= '</select>';
             }

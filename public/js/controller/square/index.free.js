@@ -40,7 +40,7 @@
                 alteredHref = alteredHref.replace(/ts=[^&]+/, "ts=" + ad.find("#sb-time-start-choice").val());
                 alteredHref = alteredHref.replace(/te=[^&]+/, "te=" + ad.find("#sb-time-end-choice").val());
 
-                alteredHref = alteredHref.replace(/\/booking\/customization/, "");
+                alteredHref = alteredHref.replace(/\/booking\/(customization|confirmation)/, "");
 
                 buttonBook.attr("href", alteredHref);
                 buttonBook.find("span").attr("class", "symbolic symbolic-reload").text(ad.data("sb-new-button"));

@@ -105,6 +105,28 @@ class BookingController extends AbstractActionController
             }
         }
         $products=\Booking\Service\EquipmentPolicy::resolve($serviceManager,$user,$square,$byproducts['dateStart'],$selection);
+        // Reprice an edited selection before accepting a binding booking.
+        $reviewEquipment = false;
+        if ($equipmentMode === 'choice' && $this->params()->fromPost('bf-equipment-present') === '1') {
+            $submitted = $this->params()->fromPost('bf-equipment', []);
+            $amounts = static function (array $items): array {
+                $result = [];
+                foreach ($items as $id => $item) $result[$id] = (int) $item->needExtra('amount');
+                ksort($result);
+                return $result;
+            };
+            $previous = $amounts($products);
+            $products = \Booking\Service\EquipmentPolicy::resolve($serviceManager, $user, $square, $byproducts['dateStart'], $submitted);
+            $current = $amounts($products);
+            $reviewEquipment = $previous !== $current || $this->params()->fromPost('bf-equipment-preview') !== null;
+            if ($reviewEquipment) {
+                $pairs = [];
+                foreach ($current as $id => $amount) $pairs[] = $id . ':' . $amount;
+                $query['p'] = $pairs ? implode(',', $pairs) : '0';
+                $byproducts['url'] = $this->url()->fromRoute('square/booking/confirmation', [], ['query' => $query]);
+                $byproducts['equipmentReviewed'] = true;
+            }
+        }
         $byproducts['products']=$products;
         $byproducts['equipmentMode']=$equipmentMode;
         $byproducts['equipmentAvailable']=array_filter($serviceManager->get('Square\Manager\SquareProductManager')->getBySquare($square),fn($product)=>$product->isAvailableOn($byproducts['dateStart']));
@@ -129,8 +151,13 @@ class BookingController extends AbstractActionController
         $acceptRulesText = $this->params()->fromPost('bf-accept-rules-text');
         $confirmationHash = $this->params()->fromPost('bf-confirm');
         $confirmationHashOriginal = sha1('Quick and dirty' . floor(time() / 1800));
+        $byproducts['formValues'] = [];
+        foreach (['bf-accept-rules-document', 'bf-accept-rules-text', 'bf-custom-name', 'bf-type', 'bf-user-notes'] as $field) {
+            $value = $this->params()->fromPost($field);
+            if (is_string($value)) $byproducts['formValues'][$field] = $value;
+        }
 
-        if ($confirmationHash) {
+        if ($confirmationHash && !$reviewEquipment) {
             if ($square->getMeta('rules.document.file') && $acceptRulesDocument != 'on') {
                 $byproducts['message'] = sprintf($this->t('%sNote:%s Please read and accept the "%s".'),
                     '<b>', '</b>', $square->getMeta('rules.document.name', 'Rules-document'));
