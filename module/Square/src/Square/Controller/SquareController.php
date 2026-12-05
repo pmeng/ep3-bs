@@ -22,6 +22,12 @@ class SquareController extends AbstractActionController
         $bookingTypeService = $serviceManager->get('Booking\Service\BookingTypeService');
 
         $byproducts = $squareValidator->isBookable($dateStartParam, $dateEndParam, $timeStartParam, $timeEndParam, $squareParam);
+        // Opening a free slot already opens the complete booking form.
+        if ($byproducts['user'] && $byproducts['bookable']
+            && $byproducts['square']->need('status') !== 'readonly'
+            && (!$byproducts['bookingsFromUser'] || $flagParam === 'fb')) {
+            return $this->forward()->dispatch('Square\Controller\Booking', ['action' => 'confirmation']);
+        }
         $byproducts['validator'] = $squareValidator;
         $byproducts['bookingTypeService'] = $bookingTypeService;
 

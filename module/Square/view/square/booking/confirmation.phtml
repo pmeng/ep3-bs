@@ -20,9 +20,32 @@ $this->setup(array(
 
 ?>
 
-<div class="padded">
+<div class="padded"<?= $this->ajax ? ' style="max-width: 720px; max-height: calc(100vh - 90px); overflow-y: auto;"' : '' ?>>
+    <div class="centered-text">
+        <?php if ($square->getMeta('info.pre')): ?>
+            <?= $square->getMeta('info.pre') ?>
+            <div class="separator separator-line"></div>
+        <?php endif; ?>
+        <p class="large-text"><?= $squareType . ' ' . $this->t($square->need('name')) ?></p>
+        <?= $this->squareDateFormat($dateStart, $dateEnd) ?>
+        <p class="green"><?= sprintf($this->t('This %s is still free.'), $squareType) ?></p>
+        <?= $this->squareTimeBlockChoice($dateStart, $dateEnd, $square) ?>
+        <a id="sb-period-check" class="default-button squarebox-internal-link" style="display:none"
+           href="<?= $this->escapeHtmlAttr($this->url('square', [], ['query'=>[
+               'ds'=>$dateStart->format('Y-m-d'), 'de'=>$dateEnd->format('Y-m-d'),
+               'ts'=>$dateStart->format('H:i'), 'te'=>$dateEnd->format('H:i'), 's'=>$square->need('sid'), 'f'=>'fb']])) ?>">Zeitraum aktualisieren</a>
+        <div class="separator separator-line"></div>
+    </div>
 
     <form id="sb-booking-confirmation" method="post" action="<?= $this->escapeHtmlAttr($this->url) ?>">
+
+        <?php if ($square->need('capacity') > 1): ?>
+            <div class="sandbox">
+                <input type="hidden" name="bf-participants-present" value="1">
+                <?= $this->squareQuantityChoice($square, $this->bookings, $this->quantityChoosen, $this->playerNames) ?>
+            </div>
+            <div class="separator separator-line"></div>
+        <?php endif; ?>
 
         <div id="sb-booking-price-summary" aria-live="polite">
         <?php
@@ -43,11 +66,9 @@ $this->setup(array(
             <input type="hidden" name="bf-equipment-present" value="1">
             <div class="sandbox"><?= $this->squareProductChoice($square, $dateStart, $this->products) ?></div>
             <p>Wählen Sie die gewünschte Ausstattung aus. Die Preisübersicht wird automatisch aktualisiert.</p>
-            <p id="sb-equipment-price-status" role="status" aria-live="polite"></p>
             <?php if ($this->equipmentReviewed): ?>
                 <p class="green">Auswahl übernommen. Bitte prüfen Sie die aktualisierte Übersicht und bestätigen Sie die Buchung.</p>
             <?php endif; ?>
-            <button type="submit" name="bf-equipment-preview" value="1" class="default-button">Preis aktualisieren</button>
             <div class="separator separator-line"></div>
         <?php elseif ($this->equipmentMode==='choice'): ?>
             <p>Für diesen Raum und Termin ist keine Zusatzausstattung verfügbar.</p>
@@ -55,6 +76,11 @@ $this->setup(array(
             <p>Die für Ihr Konto fest hinterlegte Ausstattung wird automatisch berücksichtigt.</p>
         <?php elseif ($this->equipmentMode==='none'): ?>
             <p>Für Ihr Benutzerkonto ist keine Zusatzausstattung vorgesehen.</p>
+        <?php endif; ?>
+
+        <?php if (($this->equipmentMode === 'choice' && $this->equipmentAvailable) || $square->need('capacity') > 1): ?>
+            <p id="sb-equipment-price-status" role="status" aria-live="polite"></p>
+            <button type="submit" name="bf-equipment-preview" value="1" class="default-button">Preis aktualisieren</button>
         <?php endif; ?>
 
         <?php if ($square->getMeta('rules.document.file')): ?>
@@ -127,26 +153,35 @@ $this->setup(array(
 
         <?php endif; ?>
 
-        <div class="centered-text small-text gray" style="margin-bottom: 12px;">
-	        <?php
-
-	        $cancelRange = $square->need('range_cancel');
-
-            if ($cancelRange && ((int)$square->getMeta('billing.cancel.reduced-rate',0) || (int)$square->getMeta('billing.cancel.late-rate',0))) {
-                printf('Storno bis %d Stunden vorher kostenfrei. Ab %d Stunden vorher %d%%, darunter %d%%; nur für nicht wiedervermietete Zeit. Storno bis zum Terminbeginn möglich.',
-                    (int)$square->getMeta('billing.cancel.free-hours',48), (int)$square->getMeta('billing.cancel.reduced-hours',24),
-                    (int)$square->getMeta('billing.cancel.reduced-rate',0), (int)$square->getMeta('billing.cancel.late-rate',0));
-            } else if ($cancelRange) {
-
-		        printf($this->t('Your booking will be binding, however, you can cancel it up to %s before it takes place.'),
-                    $this->prettyTime($cancelRange));
-	        } else {
-
-		        echo $this->t('Your booking will be binding.');
-	        }
-
-	        ?>
-        </div>
+        <section class="small-text" style="margin-bottom: 16px;">
+            <h2>Stornobedingungen</h2>
+            <?php
+            $cancelRange = (int)$square->need('range_cancel');
+            $rules = \Booking\Service\BillingService::cancellationRules($square);
+            ?>
+            <p>Die Buchung ist verbindlich.</p>
+            <?php if ($rules['reduced_rate'] || $rules['late_rate']): ?>
+                <ul>
+                    <li>Mindestens <?= $rules['free'] ?> Stunden vor Beginn: 0 % (kostenfrei).</li>
+                    <?php if ($rules['free'] > $rules['reduced']): ?>
+                        <li>Mindestens <?= $rules['reduced'] ?>, aber weniger als <?= $rules['free'] ?> Stunden vor Beginn: <?= $rules['reduced_rate'] ?> % Stornogebühr.</li>
+                    <?php endif; ?>
+                    <?php if ($rules['reduced'] > 0): ?>
+                        <li>Weniger als <?= $rules['reduced'] ?> Stunden vor Beginn: <?= $rules['late_rate'] ?> % Stornogebühr.</li>
+                    <?php endif; ?>
+                </ul>
+                <p>Gebühren fallen nur für den nicht erneut gebuchten Anteil der stornierten Zeit an.</p>
+                <?php if ($cancelRange): ?>
+                    <p>Eine Online-Stornierung ist bis vor Terminbeginn möglich.</p>
+                <?php else: ?>
+                    <p>Eine Online-Stornierung ist für diesen Raum nicht möglich. Bitte wenden Sie sich an die Administration.</p>
+                <?php endif; ?>
+            <?php elseif (!$cancelRange): ?>
+                <p>Eine Online-Stornierung ist für diesen Raum nicht möglich.</p>
+            <?php else: ?>
+                <p>Kostenfreie Online-Stornierung bis <?= $this->prettyTime($cancelRange) ?> vor Beginn. Danach ist keine Online-Stornierung mehr möglich.</p>
+            <?php endif; ?>
+        </section>
 
         <div class="centered-text">
             <input type="hidden" name="bf-confirm" value="<?= sha1('Quick and dirty' . floor(time() / 1800)) ?>">
@@ -155,8 +190,9 @@ $this->setup(array(
 
     </form>
 
-    <?php if ($this->equipmentMode === 'choice' && $this->equipmentAvailable): ?>
-        <?= $this->ajaxAwareScript('js/controller/square/booking/confirmation.js') ?>
+    <?php if ($square->getMeta('info.post')): ?>
+        <?= $square->getMeta('info.post') ?>
     <?php endif; ?>
+    <?= $this->ajaxAwareScript('js/controller/square/booking/booking-form.js') ?>
 
 </div>
