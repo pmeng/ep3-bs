@@ -1,6 +1,11 @@
 <?php
 
 return array(
+    'view_manager' => array(
+        'template_map' => array(
+            'booking/cancellation-history.phtml' => __DIR__ . '/../view/booking/cancellation-history.phtml',
+        ),
+    ),
     'service_manager' => array(
         'factories' => array(
             'Booking\Manager\BookingManager' => 'Booking\Manager\BookingManagerFactory',
