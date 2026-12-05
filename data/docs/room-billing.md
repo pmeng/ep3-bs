@@ -111,7 +111,29 @@ können sich weiterhin anmelden; neue Konten werden über die Verwaltung angeleg
   nach Rechnungsstellung sind ein separater buchhalterischer Vorgang. Keine
   automatische Bank-/Online-Zahlungsintegration.
 
-## Automatischer Monatslauf
+## Automatischer Monatslauf ohne Cronjob
+
+Unter **Administration → Abrechnung → Rechnungssteller, Logo, Nummernkreis,
+Rechnungslauf und Versand** kann ein Monatstag von 1 bis 31 eingestellt werden.
+0 deaktiviert den automatischen Rechnungslauf (Standardeinstellung).
+
+Beim ersten normalen Webseitenaufruf ab diesem Tag werden die Rechnungen
+für den Vormonat verbindlich erstellt. In einem kürzeren Monat gilt der letzte
+Monatstag. Die separate Einstellung für den automatischen E-Mail-Versand gilt
+auch für diesen Lauf. Bei PHP-FPM kann die Rechnungserstellung nach Ausgabe
+der Webseite erfolgen; auf anderen PHP-Umgebungen kann der erste Aufruf
+etwas länger dauern.
+
+Ein Datenbank-Lock verhindert parallele automatische Läufe. Nach einem
+erfolgreichen Lauf wird der Monat nicht erneut bearbeitet. Bei einem Fehler
+oder Abbruch wird frühestens nach einer Stunde beim nächsten Webseitenaufruf
+erneut versucht; bereits ausgestellte Rechnungen werden nicht doppelt erstellt.
+Der letzte Lauf und Fehler sind in den Abrechnungseinstellungen sichtbar.
+Ohne Webseitenaufruf findet kein Lauf statt. Wenn ein ganzer Monat verpasst
+wird, kann der betreffende Abrechnungsmonat weiterhin manuell erstellt werden.
+Keine zusätzliche Datenbankmigration erforderlich.
+
+### Optionaler CLI-Job
 
 Der CLI-Job verwendet den letzten abgeschlossenen Monat, sofern kein Monat
 angegeben wird. Ohne `--issue` erstellt er nur eine Vorschau. Mit `--issue`
@@ -126,7 +148,7 @@ php bin/billing-monthly.php --month=2026-11
 php bin/billing-monthly.php --month=2026-11 --issue
 ```
 
-Für einen automatischen Monatsabschluss auf dem Server den Job beispielsweise
+Alternativ zum Webseiten-Auslöser kann für einen automatischen Monatsabschluss auf dem Server der Job beispielsweise
 jeden Morgen ausführen; durch die Wiederholung werden fehlgeschlagene Läufe
 erneut versucht, ohne Rechnungen zu duplizieren. Die Cron-Zeitzone muss zur
 Anwendungszeitzone passen. Pfade an die Installation anpassen:
@@ -144,6 +166,7 @@ Versandstatus unbekannt sein; in diesem Sonderfall den Mailserver prüfen.
 
 ```sh
 php module/Booking/test/BillingRulesTest.php
+php module/Booking/test/MonthlyBillingRunnerTest.php
 php module/Square/test/HourlyEquipmentTest.php
 php module/Square/test/EquipmentPolicyTest.php
 ```

@@ -17,7 +17,7 @@ $invoiceSettings=$this->invoiceSettings;
 <a class="default-button" href="<?= $esc($url.'&csv=1') ?>">CSV-Export</a>
 </form>
 <details style="margin:16px 0">
-<summary>Rechnungssteller, Logo, Nummernkreis und Versand</summary>
+<summary>Rechnungssteller, Logo, Nummernkreis, Rechnungslauf und Versand</summary>
 <form method="post" enctype="multipart/form-data" action="<?= $esc($url) ?>">
 <input type="hidden" name="token" value="<?= $esc($this->token) ?>"><input type="hidden" name="operation" value="settings">
 <p>Firmenname und Absender-E-Mail stammen aus der Systemkonfiguration. Im PDF-Fußbereich wird nur eine separat hinterlegte Bankverbindung angezeigt.</p>
@@ -39,6 +39,18 @@ $invoiceSettings=$this->invoiceSettings;
 <label>Jahresstellen <select name="year_digits"><option value="2" <?= (int)$invoiceSettings['year_digits']===2?'selected':'' ?>>2</option><option value="4" <?= (int)$invoiceSettings['year_digits']===4?'selected':'' ?>>4</option></select></label>
 <label>Nummernstellen <input name="sequence_digits" type="number" min="3" max="8" value="<?= (int)$invoiceSettings['sequence_digits'] ?>" style="width:55px"></label>
 <p>Beispiel für 2027: <strong><?= $esc(BillingService::formatNumber($invoiceSettings['prefix'],2027,1,(int)$invoiceSettings['year_digits'],(int)$invoiceSettings['sequence_digits'])) ?></strong>. Die laufende Nummer beginnt pro Präfix und Ausstellungsjahr bei 1. Bereits ausgestellte Rechnungen bleiben unverändert.</p>
+</fieldset>
+<fieldset style="margin:12px 0;padding:12px">
+<legend>Automatischer Rechnungslauf</legend>
+<label>Rechnungen ab dem <input type="number" name="auto_issue_day" min="0" max="31" step="1" value="<?= (int)$this->autoIssueDay ?>" required style="width:65px">. des Monats erstellen (0 = deaktiviert)</label>
+<p class="small-text gray">Beim ersten regulären Webseitenaufruf ab diesem Tag werden die Rechnungen des Vormonats automatisch erstellt. Bei kürzeren Monaten gilt der letzte Monatstag. Kein Cronjob nötig. Sind automatische E-Mails aktiviert, werden die erstellten Rechnungen auch versendet. Fehler werden bei weiteren Aufrufen frühestens nach einer Stunde erneut versucht.</p>
+<?php $run=$this->autoIssueState; if ($run): ?>
+    <p>Letzter Rechnungslauf: <strong><?= $esc($run['period']??'') ?></strong> · <?= !empty($run['attempted_at'])?$esc(date('d.m.Y H:i',(int)$run['attempted_at'])):'' ?>
+        · <?= !empty($run['completed'])?'Erfolgreich':(!empty($run['running'])?'Gestartet / noch nicht abgeschlossen':'Prüfung erforderlich') ?>
+    </p>
+    <p class="small-text"><?= (int)($run['created']??0) ?> erstellt, <?= (int)($run['existing']??0) ?> bereits vorhanden, <?= (int)($run['sent']??0) ?> versendet, <?= (int)($run['error_count']??0) ?> Fehler.</p>
+    <?php if (!empty($run['errors'])): ?><ul class="red"><?php foreach ($run['errors'] as $problem): ?><li><?= $esc($problem) ?></li><?php endforeach; ?></ul><?php endif; ?>
+<?php endif; ?>
 </fieldset>
 <fieldset style="margin:12px 0;padding:12px">
 <legend>Automatischer E-Mail-Versand</legend>
