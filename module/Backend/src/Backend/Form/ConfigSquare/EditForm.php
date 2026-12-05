@@ -296,14 +296,14 @@ class EditForm extends Form
             'name' => 'cf-cancel-reduced-rate',
             'type' => 'Text',
             'attributes' => array('style' => 'width:80px;', 'value' => '0'),
-            'options' => array('label' => 'Reduzierte Stornogebühr (%)'),
+            'options' => array('label' => 'Reduzierte Stornogebühr (%)', 'notes' => 'Gebühr zwischen kostenfreier und reduzierter Stornofrist. Beispiel: 50. 0 bedeutet keine Gebühr.'),
         ));
 
         $this->add(array(
             'name' => 'cf-cancel-late-rate',
             'type' => 'Text',
             'attributes' => array('style' => 'width:80px;', 'value' => '0'),
-            'options' => array('label' => 'Kurzfristige Stornogebühr (%)', 'notes' => '0 deaktiviert die Gebühr. Gebühren werden nur für nicht wiedervermietete Zeit berechnet.'),
+            'options' => array('label' => 'Kurzfristige Stornogebühr (%)', 'notes' => 'Beispiel: 100. 0 bedeutet keine Gebühr. Sind beide Gebühren 0 Prozent, ist die gesamte Stornierung kostenfrei. Gebühren werden nur für nicht wiedervermietete Zeit berechnet.'),
         ));
 
         $this->add(array(
@@ -315,7 +315,7 @@ class EditForm extends Form
             ),
             'options' => array(
                 'label' => 'Cancel range',
-                'notes' => 'Until when may bookings be cancelled?<br>Set to 0 to never allow.<br>Set to 0.01 for some seconds (practically always).',
+                'notes' => '0 deaktiviert die Online-Stornierung. Bei einer positiven Stornogebühr genügt ein positiver Wert, um bis vor Terminbeginn stornieren zu können. Sind beide Gebühren 0 Prozent, gilt dieser Wert als Mindestvorlauf (Stunden). Die Gebührenstaffel wird separat eingestellt.',
                 'postfix' => 'Hours',
             ),
         ));
