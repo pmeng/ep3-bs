@@ -1,0 +1,37 @@
+<?php
+$esc=fn($value)=>$this->escapeHtml((string)$value);
+$formatDate=static function ($value) {
+    if (!$value) return '–';
+    try { return (new DateTime($value))->format('d.m.Y H:i'); }
+    catch (Exception $e) { return '–'; }
+};
+?>
+<div style="overflow-x:auto">
+<table class="bordered-table full-width">
+    <tr><th>Raum / Buchung</th><th>Termin</th><th>Storniert am</th><th>Gebühr</th><th>Betrag / Status</th></tr>
+    <?php foreach ($this->cancellations as $row): ?>
+        <?php $square=$this->squareManager->get($row['sid'],false); ?>
+        <tr>
+            <td><?= $esc($square ? $square->get('name') : 'Raum #'.$row['sid']) ?><br><span class="small-text gray">#<?= (int)$row['bid'] ?></span></td>
+            <td><?= $esc($formatDate($row['starts_at'])) ?><?= $row['ends_at']?' – '.$esc($formatDate($row['ends_at'])):'' ?></td>
+            <td><?= $esc($formatDate($row['cancelled_at'])) ?></td>
+            <td><?= $row['legacy']?'–':(int)$row['fee_percent'].' %' ?></td>
+            <td>
+                <?php if ($row['legacy']): ?>
+                    <span class="gray">Alt-Storno – Gebühr nicht dokumentiert</span>
+                <?php elseif ($row['unknown']): ?>
+                    <span class="red">Preis nicht ermittelbar – Prüfung erforderlich</span>
+                <?php elseif (!empty($row['invoiced'])): ?>
+                    <?= $this->priceFormat($row['amount_cents']) ?><br><span class="small-text gray">Bereits abgerechnet</span>
+                <?php elseif (!empty($row['invoice_exists']) && $row['amount_cents']): ?>
+                    <?= $this->priceFormat($row['amount_cents']) ?><br><span class="small-text red">Rechnung bereits erstellt – prüfen</span>
+                <?php elseif ($row['provisional']): ?>
+                    Max. <?= $this->priceFormat($row['amount_cents']) ?><br><span class="small-text gray">Vorläufig – Termin noch nicht vorbei</span>
+                <?php else: ?>
+                    <?= $this->priceFormat($row['amount_cents']) ?><br><span class="small-text gray"><?= $row['amount_cents'] ? 'Endgültig' : 'Keine Stornogebühr' ?></span>
+                <?php endif; ?>
+            </td>
+        </tr>
+    <?php endforeach; ?>
+</table>
+</div>

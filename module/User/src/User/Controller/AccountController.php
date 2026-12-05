@@ -375,6 +375,7 @@ class AccountController extends AbstractActionController
             'reservations' => $reservations,
             'squareManager' => $squareManager,
             'squareValidator' => $squareValidator,
+            'cancellations' => (new \Booking\Service\BillingService($serviceManager))->cancellationHistory((int)$user->need('uid')),
         );
     }
 

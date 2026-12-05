@@ -193,6 +193,85 @@ class BillingService
         return $date;
     }
 
+    /**
+     * Recorded cancellations are history, including those with a zero fee.
+     * Future fees are maximum estimates until the original interval ends.
+     * Only finalized, nonzero amounts enter the invoice items.
+     */
+    public function cancellationHistory(?int $uid=null, ?string $from=null, ?string $to=null): array
+    {
+        $where=[]; $params=[];
+        if ($uid !== null) {
+            $where[]='c.uid=?'; $params[]=$uid;
+            $where[]="(b.bid IS NULL OR b.visibility='public')";
+        }
+        if ($from !== null) { $where[]='c.starts_at>=?'; $params[]=$from; }
+        if ($to !== null) { $where[]='c.starts_at<?'; $params[]=$to; }
+        $sql='SELECT c.* FROM bs_billing_cancellations c LEFT JOIN bs_bookings b ON b.bid=c.bid'
+            .($where?' WHERE '.implode(' AND ',$where):'').' ORDER BY c.starts_at DESC,c.cid DESC';
+        $history=[];
+        foreach ($this->rows($sql,$params) as $row) {
+            $a=strtotime($row['starts_at']); $b=strtotime($row['ends_at']);
+            $fee=(int)$row['fee_percent'];
+            $completed=strtotime($row['cancelled_at']) >= $b;
+            $provisional=$fee>0 && $b>time();
+            $uncovered=max(0,$b-$a);
+            if ($fee && !$provisional && !$completed) {
+                $replacement=[];
+                foreach ($this->rows("SELECT r.date,r.time_start,r.time_end FROM bs_reservations r JOIN bs_bookings b ON b.bid=r.bid WHERE b.sid=? AND b.bid<>? AND b.uid<>? AND b.status<>'cancelled' AND COALESCE(r.booked_at,b.created)>=? AND r.date>=? AND r.date<=?",[$row['sid'],$row['bid'],$row['uid'],$row['cancelled_at'],date('Y-m-d',$a),date('Y-m-d',$b)]) as $r) {
+                    [$x,$y]=self::interval($r);
+                    $replacement[]=[$x->getTimestamp(),$y->getTimestamp()];
+                }
+                $uncovered=self::uncovered($a,$b,$replacement);
+            }
+            $original=json_decode($row['original_lines'],true,512,JSON_THROW_ON_ERROR);
+            $unknown=$fee>0 && $uncovered>0 && !$original;
+            $amount=0; $items=[];
+            foreach ($original as $i=>$line) {
+                $cost=(int)round((int)$line['price']*$fee/100*$uncovered/max(1,$b-$a));
+                $amount+=$cost;
+                if (!$provisional && $cost) $items[]=$this->item('c:'.$row['cid'].':'.$i,date('Y-m-d',$a),
+                    ($completed ? 'Raumnutzung ' : 'Stornogebühr '.$fee.'% ('.round($uncovered/60).' Min.) ').$line['description'],$cost,(int)$line['rate']);
+            }
+            $invoiced=false;
+            $invoice=$this->rows('SELECT iid,issued_at FROM bs_invoices WHERE uid=? AND period=?',
+                [$row['uid'],date('Y-m-01',$a)])[0]??null;
+            if ($invoice) {
+                $archived=$this->rows('SELECT total_cents FROM bs_invoice_items WHERE iid=? AND source_key LIKE ?',
+                    [$invoice['iid'],'c:'.$row['cid'].':%']);
+                if ($archived) {
+                    $amount=array_sum(array_column($archived,'total_cents'));
+                    $invoiced=true;
+                    $unknown=false;
+                }
+            }
+            $history[]=array_merge($row,['legacy'=>false,'provisional'=>$provisional,'unknown'=>$unknown,
+                'amount_cents'=>$amount,'items'=>$items,'completed'=>$completed,'invoiced'=>$invoiced,
+                'invoice_exists'=>boolval($invoice)]);
+        }
+        // Older cancellations may have retained reservations but no fee snapshot.
+        // Never invent a historical fee from today's room settings.
+        $where=["b.status='cancelled'",'NOT EXISTS (SELECT 1 FROM bs_billing_cancellations c WHERE c.bid=b.bid AND c.rid=r.rid)'];
+        $params=[];
+        if ($uid !== null) { $where[]='b.uid=?'; $where[]="b.visibility='public'"; $params[]=$uid; }
+        if ($from !== null) { $where[]='r.date>=?'; $params[]=$from; }
+        if ($to !== null) { $where[]='r.date<?'; $params[]=$to; }
+        foreach ($this->rows("SELECT b.bid,b.uid,b.sid,r.rid,r.date,r.time_start,r.time_end,
+            (SELECT bm.value FROM bs_bookings_meta bm WHERE bm.bid=b.bid AND bm.`key`='cancelled' ORDER BY bm.bmid DESC LIMIT 1) cancelled_at
+            FROM bs_bookings b LEFT JOIN bs_reservations r ON b.bid=r.bid WHERE ".implode(' AND ',$where),$params) as $row) {
+            // A partial cancellation can already have a snapshot for a deleted
+            // reservation; avoid adding an extra undated legacy entry.
+            if (!$row['rid'] && $this->rows('SELECT cid FROM bs_billing_cancellations WHERE bid=? LIMIT 1',[$row['bid']])) continue;
+            $a=$b=null;
+            if ($row['date']) [$a,$b]=self::interval($row);
+            $history[]=array_merge($row,['starts_at'=>$a?$a->format('Y-m-d H:i:s'):null,
+                'ends_at'=>$b?$b->format('Y-m-d H:i:s'):null,'legacy'=>true,'provisional'=>false,
+                'unknown'=>true,'fee_percent'=>null,'amount_cents'=>null,'items'=>[],'completed'=>false]);
+        }
+        usort($history,static fn($a,$b)=>strcmp($b['starts_at']??'',$a['starts_at']??''));
+        return $history;
+    }
+
     public function preview(string $period): array
     {
         $start = self::month($period); $end = (clone $start)->modify('+1 month');
@@ -208,35 +287,25 @@ class BillingService
                     $a->format('H:i').'–'.$b->format('H:i').' '.$line['description'],(int)$line['price'],(int)$line['rate']);
             }
         }
-        foreach ($this->rows('SELECT * FROM bs_billing_cancellations WHERE starts_at>=? AND starts_at<? ORDER BY starts_at,cid',[$from,$to]) as $row) {
-            $a=strtotime($row['starts_at']); $b=strtotime($row['ends_at']);
-            if ($b>time() || !$row['fee_percent']) continue;
-            $completed = strtotime($row['cancelled_at']) >= $b;
-            $replacement=[];
-            foreach ($this->rows("SELECT r.date,r.time_start,r.time_end FROM bs_reservations r JOIN bs_bookings b ON b.bid=r.bid WHERE b.sid=? AND b.bid<>? AND b.uid<>? AND b.status<>'cancelled' AND COALESCE(r.booked_at,b.created)>=? AND r.date>=? AND r.date<=?",[$row['sid'],$row['bid'],$row['uid'],$row['cancelled_at'],date('Y-m-d',$a),date('Y-m-d',$b)]) as $r) {
-                [$x,$y]=self::interval($r); $replacement[]=[$x->getTimestamp(),$y->getTimestamp()];
-            }
-            $uncovered=$completed ? $b-$a : self::uncovered($a,$b,$replacement);
-            $original=json_decode($row['original_lines'],true,512,JSON_THROW_ON_ERROR);
-            if ($uncovered && !$original) {
-                $warnings[$row['uid']][]='Storno #'.$row['cid'].' ohne ursprüngliche Preisposition';
-                $result[$row['uid']] ??= [];
-            }
-            foreach ($original as $i=>$line) {
-                $cost=(int)round((int)$line['price']*$row['fee_percent']/100*$uncovered/max(1,$b-$a));
-                if ($cost) $result[$row['uid']][]=$this->item('c:'.$row['cid'].':'.$i,date('Y-m-d',$a),($completed ? 'Raumnutzung ' : 'Stornogebühr '.$row['fee_percent'].'% ('.round($uncovered/60).' Min.) ').$line['description'],$cost,(int)$line['rate']);
-            }
+        $cancellations=[];
+        foreach (array_reverse($this->cancellationHistory(null,$from,$to)) as $row) {
+            $uid=$row['uid'];
+            $cancellations[$uid][]=$row;
+            $result[$uid] ??= [];
+            if ($row['legacy'] || $row['provisional']) continue;
+            if ($row['unknown']) $warnings[$uid][]='Storno #'.$row['cid'].' ohne ursprüngliche Preisposition';
+            foreach ($row['items'] as $item) $result[$uid][]=$item;
         }
         $existing = array_column($this->rows('SELECT * FROM bs_invoices WHERE period=?',[$from]),null,'uid');
         foreach ($result as $uid=>$items) {
             $user = $this->sm->get('User\Manager\UserManager')->get($uid,false);
             $result[$uid]=['uid'=>$uid,'name'=>$user ? $user->get('alias') : '#'.$uid,'items'=>$items,
-                'total_cents'=>array_sum(array_column($items,'total_cents')),'invoice'=>$existing[$uid]??null,'warnings'=>$warnings[$uid]??[]];
+                'total_cents'=>array_sum(array_column($items,'total_cents')),'invoice'=>$existing[$uid]??null,'warnings'=>$warnings[$uid]??[],'cancellations'=>$cancellations[$uid]??[]];
         }
         // Retain issued invoices even if a booking was subsequently modified.
         foreach ($existing as $uid=>$invoice) {
             $snapshot=json_decode($invoice['snapshot'],true);
-            $result[$uid]=['uid'=>$uid,'name'=>$snapshot['recipient']['name'],'items'=>$this->items($invoice['iid']),'total_cents'=>(int)$invoice['total_cents'],'invoice'=>$invoice,'warnings'=>[]];
+            $result[$uid]=['uid'=>$uid,'name'=>$snapshot['recipient']['name'],'items'=>$this->items($invoice['iid']),'total_cents'=>(int)$invoice['total_cents'],'invoice'=>$invoice,'warnings'=>[],'cancellations'=>$cancellations[$uid]??[]];
         }
         return $result;
     }
@@ -289,6 +358,7 @@ class BillingService
         $result=['created'=>0,'existing'=>0,'sent'=>0,'errors'=>[]];
         $settings=$this->invoiceSettings();
         foreach ($this->preview($period) as $uid=>$group) {
+            if (!$group['invoice'] && !$group['items'] && !$group['warnings']) continue;
             try {
                 $id=$this->issue($period,(int)$uid);
                 $result[$group['invoice']?'existing':'created']++;

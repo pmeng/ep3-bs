@@ -17,7 +17,9 @@ $this->setup(array(
 
     <div class="separator-small"></div>
 
-    <?php if (count($this->bookings) == 0): ?>
+    <?php if (count($this->bookings) == 0 && $this->cancellations): ?>
+        <p>Keine aktiven Buchungen.</p>
+    <?php elseif (count($this->bookings) == 0): ?>
         <p><?= sprintf($this->t('You have not booked any %s yet.'), $this->option('subject.square.type.plural')) ?></p>
     <?php elseif (count($this->bookings) == 1): ?>
         <p><?= sprintf($this->t('You have already booked one %s.'), $this->option('subject.square.type')) ?></p>
@@ -119,6 +121,13 @@ $this->setup(array(
 
         <div class="separator-small"></div>
 
+    <?php endif; ?>
+
+    <?php if ($this->cancellations): ?>
+        <div class="separator separator-line"></div>
+        <h2>Stornierte Buchungen und Zeitabschnitte</h2>
+        <p>Stornierte Termine bleiben hier sichtbar. Eine Stornogebühr wird erst nach dem ursprünglichen Termin endgültig berechnet, da eine Wiedervermietung die Gebühr reduzieren kann.</p>
+        <?= $this->partial('booking/cancellation-history.phtml', ['cancellations'=>$this->cancellations, 'squareManager'=>$this->squareManager]) ?>
     <?php endif; ?>
 
 </div>

@@ -95,6 +95,7 @@ class BillingController extends AbstractActionController
         }
         foreach ($groups as &$group) if ($group['invoice']) $group['invoice']=$billing->invoice($group['invoice']['iid']);
         return ['month'=>$period,'groups'=>$groups,'token'=>$session->token,'error'=>$error,'notice'=>$notice,'invoiceSettings'=>$invoiceSettings,'legacyCancellations'=>$billing->legacyCancellations($period),
+            'squareManager'=>$sm->get('Square\Manager\SquareManager'),
             'canIssue'=>(clone BillingService::month($period))->modify('+1 month')<=new \DateTime(),
             'settings'=>['address'=>$options->get('billing.issuer.address',''),'vat-id'=>$options->get('billing.issuer.vat-id',''),'payment'=>$options->get('billing.issuer.payment',''),'tax-note'=>$options->get('billing.issuer.tax-note',''),'place'=>$options->get('billing.issuer.place',''),'signature'=>$options->get('billing.issuer.signature',''),'intro'=>$options->get('billing.issuer.intro',''),'bank-details'=>$options->get('billing.issuer.bank-details','')]];
     }
