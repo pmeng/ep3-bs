@@ -20,7 +20,7 @@ $invoiceSettings=$this->invoiceSettings;
 <summary>Rechnungssteller, Logo, Nummernkreis und Versand</summary>
 <form method="post" enctype="multipart/form-data" action="<?= $esc($url) ?>">
 <input type="hidden" name="token" value="<?= $esc($this->token) ?>"><input type="hidden" name="operation" value="settings">
-<p>Firmenname, Kontakt-E-Mail, Website und Telefonnummer stammen aus der Systemkonfiguration.</p>
+<p>Firmenname und Absender-E-Mail stammen aus der Systemkonfiguration. Im PDF-Fußbereich wird nur eine separat hinterlegte Bankverbindung angezeigt.</p>
 <label>Adresse<br><textarea name="address" rows="3" cols="45"><?= $esc($this->settings['address']) ?></textarea></label><br>
 <label>UID / Steuernummer <input name="vat-id" value="<?= $esc($this->settings['vat-id']) ?>"></label><br>
 <label>Steuerhinweis (z. B. Befreiungsgrund, falls zutreffend)<br><textarea name="tax-note" rows="2" cols="45"><?= $esc($this->settings['tax-note']) ?></textarea></label><br>

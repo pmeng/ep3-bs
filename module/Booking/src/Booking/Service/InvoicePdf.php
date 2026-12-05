@@ -122,18 +122,15 @@ class InvoicePdf
         $addressLines = array_values(array_filter(array_map('trim', preg_split('/\R/u', (string)$issuer['address']))));
         // The address may already start with the organization name.
         if ($addressLines && strcasecmp($addressLines[0], trim($issuer['name'])) === 0) array_shift($addressLines);
-        $address = implode("\n", $addressLines);
         $sender = implode(', ', array_filter(array_merge([trim($issuer['name'])], $addressLines)));
         $place = trim($issuer['place'] ?? '');
         if ($place === '' && $addressLines && preg_match('/^\d{4,5}\s+(.+)$/u', end($addressLines), $m)) $place = $m[1];
         $date = ($place !== '' ? $place.', ' : '').self::date($invoice['issued_at']);
         $title = $preview ? 'Honorarnote – Vorschau' : 'Honorarnote Nr. '.$number;
 
-        // Footer is anchored at the bottom right, independently of the table.
+        // The footer contains only explicitly configured bank details.
         $footerBlocks = [
-            'MAIL' => $issuer['email'] ?? '', 'WEB' => $issuer['website'] ?? '',
-            'TEL' => $issuer['phone'] ?? '', 'PRAXIS' => $address,
-            'UID' => $issuer['vat_id'] ?? '', 'BANKVERBINDUNG' => $issuer['bank_details'] ?? '',
+            'BANKVERBINDUNG' => $issuer['bank_details'] ?? '',
         ];
         $footer = '';
         $footerLines = [];

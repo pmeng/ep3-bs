@@ -29,11 +29,22 @@ foreach (['Honorarnote Nr. TH-26001','18.09.2026','1,5','8,41','12,62','21,03','
     ensure(str_contains($pdf,$expected), 'Missing PDF field: '.$expected);
 }
 ensure(str_contains($pdf,'/Count 1 '), 'Short invoice must fit on one page');
+foreach (['(MAIL)','(WEB)','(TEL)','(PRAXIS)','(UID)','test@example.com','example.com','12345'] as $removed) {
+    ensure(!str_contains($pdf,$removed), 'Unexpected automatic contact footer: '.$removed);
+}
+ensure(str_contains($pdf,'Musterweg 47'), 'Sender address must remain');
+ensure(str_contains($pdf,'(BANKVERBINDUNG)'), 'Configured bank footer must remain');
 $draft = $invoice;
 $draft['preview'] = true;
 $preview = InvoicePdf::render($draft,$items);
 ensure(str_contains($preview,'VORSCHAU - KEINE RECHNUNG'), 'Missing draft mark');
 ensure(!str_contains($preview,'TH-26001'), 'Draft must not show a number');
+$issuer['bank_details']='';
+$draft['snapshot']=json_encode(['issuer'=>$issuer,'recipient'=>['name'=>'Test Empfänger','address'=>"Testweg 1\n1010 Wien"]]);
+$noFooter=InvoicePdf::render($draft,array_merge(...array_fill(0,4,$items)));
+ensure(!str_contains($noFooter,'(BANKVERBINDUNG)'), 'No footer without configured bank details');
+ensure(!str_contains($noFooter,'(MAIL)'), 'No automatic footer in preview');
+ensure(str_contains($noFooter,'/Count 1 '), 'Removing the footer should leave room for more positions');
 $large = array_merge(...array_fill(0,40,$items));
 $invoice['net_cents'] = $invoice['total_cents'] = 2103*40;
 $long = InvoicePdf::render($invoice,$large);
