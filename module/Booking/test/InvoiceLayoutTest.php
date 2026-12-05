@@ -28,6 +28,15 @@ $pdf = InvoicePdf::render($invoice,$items);
 foreach (['Honorarnote Nr. TH-26001','18.09.2026','1,5','8,41','12,62','21,03','Musterstadt, 05.12.2026','UID: TEST','Sehr geehrte Frau Musterfrau,','Honorarsumme:','Testbank','Dr. Test','Test Einleitung'] as $expected) {
     ensure(str_contains($pdf,$expected), 'Missing PDF field: '.$expected);
 }
+ensure(str_contains($pdf,'(Netto/h)'), 'Hourly net column needs the new heading');
+ensure(!str_contains($pdf,iconv('UTF-8','Windows-1252','Ø netto/h')), 'Average symbol must not appear');
+$cancelled = ['description'=>'Stornogebühr 100% (30 Min.) Raum','service_date'=>'2026-09-28','net_cents'=>421,'tax_cents'=>0,'vat_rate'=>0,'total_cents'=>421];
+$cancelledPdf=InvoicePdf::render($invoice,[$cancelled]);
+ensure(str_contains($cancelledPdf,'0,5') && str_contains($cancelledPdf,'8,42'), 'Cancellation fee per hour must be shown using charged duration');
+$reduced=$cancelled;
+$reduced['description']='Stornogebühr 50% (30 Min.) Raum';
+$reduced['net_cents']=$reduced['total_cents']=210;
+ensure(str_contains(InvoicePdf::render($invoice,[$reduced]),'4,20'), 'Reduced cancellation fee per hour must reflect the net fee');
 ensure(!str_contains($pdf,'Guten Tag'), 'Old greeting must not appear');
 ensure(strpos($pdf,'UID: TEST')>strpos($pdf,'Musterstadt, 05.12.2026'), 'UID must follow the date');
 ensure(str_contains($pdf,'/Count 1 '), 'Short invoice must fit on one page');

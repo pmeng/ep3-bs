@@ -85,7 +85,7 @@ class InvoicePdf
     /**
      * Recorded descriptions carry the original booked time range. Display its
      * duration and an effective net hourly rate, not a mutable tariff. For a
-     * cancellation show only the charged duration and no fictitious unit price.
+     * cancellation use the charged duration and the recorded net fee.
      */
     private static function row(array $item, callable $money): array
     {
@@ -99,7 +99,9 @@ class InvoicePdf
                 $unit = $money((int)round((int)$item['net_cents']*60/$minutes));
             }
         } elseif (preg_match('/^Stornogebühr\s+\d+%\s+\((\d+) Min\.\)/u', $description, $m)) {
-            $duration = rtrim(rtrim(number_format((int)$m[1]/60, 2, ',', ''), '0'), ',');
+            $minutes = (int)$m[1];
+            $duration = rtrim(rtrim(number_format($minutes/60, 2, ',', ''), '0'), ',');
+            if ($minutes > 0) $unit = $money((int)round((int)$item['net_cents']*60/$minutes));
         }
         if ((int)$item['vat_rate'] !== 0) $description .= ' (USt '.(int)$item['vat_rate'].' %)';
         return [$description, self::date($item['service_date']), $duration, $unit, $money((int)$item['net_cents'])];
@@ -222,7 +224,7 @@ class InvoicePdf
             $stream .= self::text('Leistung', self::LEFT, $y, 9, true);
             $stream .= self::text('Datum', 315, $y, 9, true, 'right');
             $stream .= self::text('Dauer (h)', 375, $y, 9, true, 'right');
-            $stream .= self::text('Ø netto/h', 445, $y, 9, true, 'right');
+            $stream .= self::text('Netto/h', 445, $y, 9, true, 'right');
             $stream .= self::text('Netto gesamt', self::RIGHT, $y, 9, true, 'right');
             $y -= 7;
             $stream .= self::line(self::LEFT, self::RIGHT, $y);
