@@ -140,6 +140,20 @@ class UserController extends AbstractActionController
                 }
 
                 $user->setMeta('max_active_bookings', $eud['euf-max-active-bookings']);
+                $equipmentMode=$this->params()->fromPost('euf-equipment-mode');
+                if ($equipmentMode!==null) {
+                    try {
+                        if (!in_array($equipmentMode,['choice','fixed','none'],true)) throw new \RuntimeException('Ungültige Ausstattungsvorgabe.');
+                        $catalog=$serviceManager->get('Square\Manager\SquareProductManager')->getAll();
+                        $fixed=\Booking\Service\EquipmentPolicy::validate($catalog,$this->params()->fromPost('euf-equipment', []));
+                        if ($equipmentMode==='fixed' && !$fixed) throw new \RuntimeException('Bitte mindestens eine feste Zusatzausstattung auswählen.');
+                        $user->setMeta(\Booking\Service\EquipmentPolicy::MODE,$equipmentMode);
+                        $user->setMeta(\Booking\Service\EquipmentPolicy::FIXED,json_encode($fixed,JSON_THROW_ON_ERROR));
+                    } catch (\RuntimeException $e) {
+                        $this->flashMessenger()->addErrorMessage($e->getMessage());
+                        return $this->redirect()->toRoute('backend/user/edit',['uid'=>$uid]);
+                    }
+                }
 
                 /* Personal data */
 
@@ -204,6 +218,10 @@ class UserController extends AbstractActionController
 
         return array(
             'editUserForm' => $editUserForm,
+            'equipmentCatalog' => $serviceManager->get('Square\Manager\SquareProductManager')->getAll('priority ASC'),
+            'equipmentSquares' => $serviceManager->get('Square\Manager\SquareManager')->getAll(),
+            'equipmentMode' => \Booking\Service\EquipmentPolicy::mode($user),
+            'equipmentFixed' => $user ? \Booking\Service\EquipmentPolicy::fixed($user) : [],
             'user' => $user,
             'search' => $search,
         );

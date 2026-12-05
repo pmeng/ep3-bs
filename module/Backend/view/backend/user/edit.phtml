@@ -199,6 +199,16 @@ $this->headScript()->appendFile($this->basePath('js/controller/backend/user/edit
         </div>
 
         <br clear="all">
+        <div class="separator separator-line"></div>
+        <h2>Zusatzausstattung bei Buchungen</h2>
+        <label for="euf-equipment-mode">Ausstattungsvorgabe:</label>
+        <select id="euf-equipment-mode" name="euf-equipment-mode">
+            <option value="choice" <?= $this->equipmentMode==='choice'?'selected':'' ?>>Benutzer kann wählen</option>
+            <option value="fixed" <?= $this->equipmentMode==='fixed'?'selected':'' ?>>Feste Ausstattung</option>
+            <option value="none" <?= $this->equipmentMode==='none'?'selected':'' ?>>Keine Ausstattung</option>
+        </select>
+        <p class="gray">Bei „Feste Ausstattung“ wird die unten gewählte, im jeweiligen Raum am Buchungsdatum verfügbare Ausstattung automatisch verrechnet. Diese Einstellung gilt für neue Buchungen.</p>
+        <?= $this->partial('backend/booking/equipment-options.phtml',['products'=>$this->equipmentCatalog,'prefix'=>'euf-equipment','values'=>$this->equipmentFixed,'squares'=>$this->equipmentSquares]) ?>
 
         <div class="separator separator-line"></div>
 

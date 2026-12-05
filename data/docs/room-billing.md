@@ -21,6 +21,31 @@
    eine hinterlegte Rechnungsadresse. Steuerkonfiguration vor produktiver
    Rechnungsstellung fachlich prüfen.
 
+## Zusatzausstattung und Benutzer-Vorgaben
+
+Unter **Administration → Benutzer → Benutzer bearbeiten** kann zwischen
+„Benutzer kann wählen“, „Feste Ausstattung“ und „Keine Ausstattung“ gewählt
+werden. Feste Produkte werden bei neuen Buchungen automatisch berücksichtigt,
+sofern sie für den jeweiligen Raum und das Datum angeboten werden. Bei „Keine
+Ausstattung“ werden auch übermittelte Ausstattungsauswahlen nicht verrechnet.
+Diese Vorgabe gilt auch bei administrativen Neubuchungen im Namen des Nutzers.
+
+Im administrativen Buchungsformular erscheint der Abschnitt „Zusatzausstattung“.
+Bei bestehenden Buchungen können dort zusätzliche Positionen ergänzt werden;
+bereits vorhandene Positionen bleiben erhalten und werden nicht doppelt
+angelegt. Zur Änderung oder Entfernung alter Positionen dient weiterhin
+„Abrechnung bearbeiten“. Bereits fakturierte Monate dürfen nicht nachträglich
+über die Ausstattung verändert werden.
+
+Die öffentliche Buchungsbestätigung enthält bei wählbarer Ausstattung einen
+Link zur Auswahl bzw. Änderung. Die Stornobestätigung zeigt die eingestellten
+Fristen, den zutreffenden Prozentsatz und den maximalen vorläufigen Betrag
+vor Wiedervermietung an.
+
+Unter **Administration → Abrechnung** steht je noch nicht fakturierter
+Abrechnung eine PDF-Rechnungsvorschau bereit. Eine Vorschau vergibt keine
+Rechnungsnummer, speichert keine Rechnung und verschickt keine E-Mail.
+
 ## Benutzerzugang
 
 Unter **Administration → Konfiguration → Verhalten → Selbstregistrierung**
@@ -120,6 +145,7 @@ Versandstatus unbekannt sein; in diesem Sonderfall den Mailserver prüfen.
 ```sh
 php module/Booking/test/BillingRulesTest.php
 php module/Square/test/HourlyEquipmentTest.php
+php module/Square/test/EquipmentPolicyTest.php
 ```
 
 Die Integration ist auf PHP 8.4 / MariaDB 11.8 mit HTTP-Anfragen,

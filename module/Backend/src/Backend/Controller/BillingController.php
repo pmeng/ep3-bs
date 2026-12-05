@@ -69,6 +69,11 @@ class BillingController extends AbstractActionController
             $response->setContent($invoiceSettings['logo']);
             return $response;
         }
+        $previewUid=$this->params()->fromQuery('preview');
+        if ($previewUid) {
+            $draft=$billing->invoicePreview($period,(int)$previewUid);
+            return $this->fileResponse('application/pdf','rechnungsvorschau-'.$period.'.pdf',InvoicePdf::render($draft['invoice'],$draft['items']),true);
+        }
         $download=$this->params()->fromQuery('pdf');
         if ($download) {
             $invoice=$billing->invoice((int)$download);
@@ -91,10 +96,10 @@ class BillingController extends AbstractActionController
             'settings'=>['address'=>$options->get('billing.issuer.address',''),'vat-id'=>$options->get('billing.issuer.vat-id',''),'payment'=>$options->get('billing.issuer.payment',''),'tax-note'=>$options->get('billing.issuer.tax-note','')]];
     }
 
-    private function fileResponse(string $type,string $name,string $contents)
+    private function fileResponse(string $type,string $name,string $contents,bool $inline=false)
     {
         $response=$this->getResponse();
-        $response->getHeaders()->addHeaderLine('Content-Type',$type)->addHeaderLine('Content-Disposition','attachment; filename="'.$name.'"')->addHeaderLine('Cache-Control','private, no-store');
+        $response->getHeaders()->addHeaderLine('Content-Type',$type)->addHeaderLine('Content-Disposition',($inline?'inline':'attachment').'; filename="'.$name.'"')->addHeaderLine('Cache-Control','private, no-store');
         $response->setContent($contents);
         return $response;
     }

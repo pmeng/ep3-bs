@@ -120,24 +120,45 @@ class BillingService
         return $allocated;
     }
 
+    /** Read-only quote using the same price allocation and policy used at cancellation. */
+    public function cancellationQuote(int $bid, ?int $rid=null, ?DateTime $start=null, ?DateTime $end=null): array
+    {
+        $booking=$this->rows('SELECT * FROM bs_bookings WHERE bid=?',[$bid])[0]??null;
+        $quote=['rows'=>[],'maximum'=>0,'unknown'=>false,'rules'=>[]];
+        if (!$booking || $booking['status']==='cancelled') return $quote;
+        $square=$this->sm->get('Square\Manager\SquareManager')->get($booking['sid']);
+        $now=new DateTime();
+        $rules=['free'=>(int)$square->getMeta('billing.cancel.free-hours',48),
+            'reduced'=>(int)$square->getMeta('billing.cancel.reduced-hours',24),
+            'reduced_rate'=>(int)$square->getMeta('billing.cancel.reduced-rate',0),
+            'late_rate'=>(int)$square->getMeta('billing.cancel.late-rate',0)];
+        $quote['rules']=$rules;
+        $rows=$this->rows('SELECT * FROM bs_reservations WHERE bid=?'.($rid!==null?' AND rid=?':''),$rid!==null?[$bid,$rid]:[$bid]);
+        foreach ($rows as $r) {
+            [$a,$b]=self::interval($r);
+            $a=$start?max($a,$start):$a; $b=$end?min($b,$end):$b;
+            if ($a >= $b) continue;
+            $completed=$b <= $now;
+            $fee=$completed?100:self::feePercent($a->getTimestamp()-$now->getTimestamp(),$rules['free'],$rules['reduced'],$rules['reduced_rate'],$rules['late_rate']);
+            if ($booking['status_billing']!=='pending') $fee=0;
+            $lines=$this->lines($booking,$a,$b);
+            $maximum=0;
+            foreach($lines as $line) $maximum+=(int)round((int)$line['price']*$fee/100);
+            $unknown=$fee>0 && !$lines;
+            $quote['rows'][]=['rid'=>$r['rid'],'uid'=>$booking['uid'],'sid'=>$booking['sid'],'start'=>$a->format('Y-m-d H:i:s'),'end'=>$b->format('Y-m-d H:i:s'),
+                'cancelled_at'=>$now->format('Y-m-d H:i:s'),'fee_percent'=>$fee,'lines'=>$lines,'maximum'=>$maximum,'unknown'=>$unknown,'completed'=>$completed];
+            $quote['maximum']+=$maximum;
+            $quote['unknown']=$quote['unknown']||$unknown;
+        }
+        return $quote;
+    }
+
     /** Capture the price and policy before a reservation is changed or deleted. */
     public function recordCancellation(int $bid, ?int $rid = null, ?DateTime $start = null, ?DateTime $end = null): void
     {
-        $booking = $this->rows('SELECT * FROM bs_bookings WHERE bid=?',[$bid])[0] ?? null;
-        if (!$booking || $booking['status'] === 'cancelled') return;
-        $square = $this->sm->get('Square\Manager\SquareManager')->get($booking['sid']);
-        $now = new DateTime();
-        $rows = $this->rows('SELECT * FROM bs_reservations WHERE bid=?'.($rid !== null ? ' AND rid=?' : ''),$rid !== null ? [$bid,$rid] : [$bid]);
-        foreach ($rows as $r) {
-            [$a,$b] = self::interval($r);
-            $a = $start ? max($a,$start) : $a;
-            $b = $end ? min($b,$end) : $b;
-            if ($a >= $b) continue;
-            $fee = self::feePercent($a->getTimestamp()-$now->getTimestamp(), (int)$square->getMeta('billing.cancel.free-hours',48), (int)$square->getMeta('billing.cancel.reduced-hours',24), (int)$square->getMeta('billing.cancel.reduced-rate',0), (int)$square->getMeta('billing.cancel.late-rate',0));
-            if ($b <= $now) $fee = 100; // completed usage remains billable after a series is cancelled
-            if ($booking['status_billing'] !== 'pending') $fee = 0;
+        foreach ($this->cancellationQuote($bid,$rid,$start,$end)['rows'] as $row) {
             $this->exec('INSERT IGNORE INTO bs_billing_cancellations (bid,rid,uid,sid,starts_at,ends_at,cancelled_at,fee_percent,original_lines) VALUES (?,?,?,?,?,?,?,?,?)',
-                [$bid,$r['rid'],$booking['uid'],$booking['sid'],$a->format('Y-m-d H:i:s'),$b->format('Y-m-d H:i:s'),$now->format('Y-m-d H:i:s'),$fee,json_encode($this->lines($booking,$a,$b),JSON_THROW_ON_ERROR)]);
+                [$bid,$row['rid'],$row['uid'],$row['sid'],$row['start'],$row['end'],$row['cancelled_at'],$row['fee_percent'],json_encode($row['lines'],JSON_THROW_ON_ERROR)]);
         }
     }
 
@@ -285,6 +306,34 @@ class BillingService
         } catch (\Throwable $e) { if ($this->db->inTransaction()) $this->db->rollBack(); throw $e; }
     }
 
+    private function invoiceSnapshot(int $uid,array $settings): array
+    {
+        $user=$this->sm->get('User\Manager\UserManager')->get($uid);
+        $options=$this->sm->get('Base\Manager\OptionManager');
+            $snapshot=['recipient'=>['name'=>$user->get('alias'),'email'=>$user->get('email'),'address'=>trim($user->getMeta('street','')."\n".$user->getMeta('zip','').' '.$user->getMeta('city',''))],
+                'issuer'=>['name'=>$options->get('client.name.full',''),'address'=>$options->get('billing.issuer.address',''),'vat_id'=>$options->get('billing.issuer.vat-id',''),'email'=>$options->get('client.contact.email',''),'payment'=>$options->get('billing.issuer.payment',''),'tax_note'=>$options->get('billing.issuer.tax-note','')]];
+        $snapshot['logo']=$settings['logo']?base64_encode($settings['logo']):null;
+        return $snapshot;
+    }
+
+    /** Draft PDF data: never allocates a number, creates an invoice or sends mail. */
+    public function invoicePreview(string $period,int $uid): array
+    {
+        $date=self::month($period);
+        $group=$this->preview($period)[$uid]??null;
+        if (!$group || !$group['items']) throw new RuntimeException('Keine abrechenbaren Positionen für die Vorschau.');
+        $settings=$this->invoiceSettings();
+        $net=array_sum(array_column($group['items'],'net_cents'));
+        $tax=array_sum(array_column($group['items'],'tax_cents'));
+        return ['invoice'=>[
+            'invoice_number'=>'VORSCHAU', 'preview'=>true,'period'=>$date->format('Y-m-d'),'issued_at'=>date('Y-m-d H:i:s'),
+            'currency'=>$this->sm->get('Base\Manager\ConfigManager')->get('i18n.currency','EUR'),
+            'net_cents'=>$net,'tax_cents'=>$tax,'total_cents'=>$net+$tax,
+            'snapshot'=>json_encode($this->invoiceSnapshot($uid,$settings),JSON_THROW_ON_ERROR),
+            'warnings'=>$group['warnings'],
+        ],'items'=>$group['items']];
+    }
+
     public function issue(string $period, int $uid): int
     {
         $date=self::month($period);
@@ -296,15 +345,11 @@ class BillingService
             $group=$this->preview($period)[$uid]??null;
             if (!$group || !$group['items']) throw new RuntimeException('Keine abrechenbaren Positionen.');
             if ($group['warnings']) throw new RuntimeException('Bitte zuerst fehlende Preispositionen klären.');
-            $user=$this->sm->get('User\Manager\UserManager')->get($uid);
-            $options=$this->sm->get('Base\Manager\OptionManager');
-            $snapshot=['recipient'=>['name'=>$user->get('alias'),'email'=>$user->get('email'),'address'=>trim($user->getMeta('street','')."\n".$user->getMeta('zip','').' '.$user->getMeta('city',''))],
-                'issuer'=>['name'=>$options->get('client.name.full',''),'address'=>$options->get('billing.issuer.address',''),'vat_id'=>$options->get('billing.issuer.vat-id',''),'email'=>$options->get('client.contact.email',''),'payment'=>$options->get('billing.issuer.payment',''),'tax_note'=>$options->get('billing.issuer.tax-note','')]];
-            if (!$snapshot['issuer']['name'] || !$snapshot['issuer']['address'] || !$snapshot['recipient']['name'] || !$snapshot['recipient']['address']) throw new RuntimeException('Bitte vollständige Rechnungssteller- und Empfängeradresse hinterlegen.');
             $settings=$this->invoiceSettings();
+            $snapshot=$this->invoiceSnapshot($uid,$settings);
+            if (!$snapshot['issuer']['name'] || !$snapshot['issuer']['address'] || !$snapshot['recipient']['name'] || !$snapshot['recipient']['address']) throw new RuntimeException('Bitte vollständige Rechnungssteller- und Empfängeradresse hinterlegen.');
             $issuedAt=new DateTime();
             $number=$this->nextInvoiceNumber($settings,(int)$issuedAt->format('Y'));
-            $snapshot['logo']=$settings['logo']?base64_encode($settings['logo']):null;
             $currency=$this->sm->get('Base\Manager\ConfigManager')->get('i18n.currency','EUR');
             $net=array_sum(array_column($group['items'],'net_cents')); $tax=array_sum(array_column($group['items'],'tax_cents'));
             $this->exec('INSERT INTO bs_invoices (invoice_number,uid,period,issued_at,currency,net_cents,tax_cents,total_cents,snapshot) VALUES (?,?,?,?,?,?,?,?,?)',

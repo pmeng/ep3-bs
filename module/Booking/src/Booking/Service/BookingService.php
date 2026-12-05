@@ -101,6 +101,7 @@ class BookingService extends AbstractService
 
             if ($bills) {
                 $extraBills = array();
+                $equipmentMap = [];
 
                 foreach ($bills as $bill) {
                     if (! ($bill instanceof Bill)) {
@@ -112,9 +113,14 @@ class BookingService extends AbstractService
                     $this->billManager->save($bill);
 
                     $extraBills[$bill->need('bbid')] = $bill;
+                    if ($bill->getExtra('equipment-product-id')) $equipmentMap[$bill->need('bbid')] = (int)$bill->getExtra('equipment-product-id');
                 }
 
                 $booking->setExtra('bills', $extraBills);
+                if ($equipmentMap) {
+                    $booking->setMeta(EquipmentService::META_KEY,json_encode($equipmentMap,JSON_THROW_ON_ERROR));
+                    $this->bookingManager->save($booking);
+                }
             }
 
             if ($transaction) {

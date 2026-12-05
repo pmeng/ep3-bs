@@ -31,7 +31,7 @@ class Create extends AbstractPlugin
         $this->connection = $connection;
     }
 
-    public function __invoke($user, $timeStart, $timeEnd, $dateStart, $dateEnd, $repeat, $square, $statusBilling, $quantity, $notes = null, $creator = null, $type = null, $customName = null)
+    public function __invoke($user, $timeStart, $timeEnd, $dateStart, $dateEnd, $repeat, $square, $statusBilling, $quantity, $notes = null, $creator = null, $type = null, $customName = null, $equipment = [])
     {
         $controller = $this->getController();
 
@@ -160,6 +160,8 @@ class Create extends AbstractPlugin
                 ]));
             }
 
+            if ($equipment) $controller->authorize('admin.booking');
+            (new \Booking\Service\EquipmentService($sm))->add($booking,$square,$reservations,$equipment);
             if ($transaction) {
                 $this->connection->commit();
                 $transaction = false;
