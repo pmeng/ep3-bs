@@ -20,13 +20,18 @@ $invoiceSettings=$this->invoiceSettings;
 <summary>Rechnungssteller, Logo, Nummernkreis und Versand</summary>
 <form method="post" enctype="multipart/form-data" action="<?= $esc($url) ?>">
 <input type="hidden" name="token" value="<?= $esc($this->token) ?>"><input type="hidden" name="operation" value="settings">
-<p>Der Firmenname und die Kontakt-E-Mail stammen aus der Systemkonfiguration.</p>
+<p>Firmenname, Kontakt-E-Mail, Website und Telefonnummer stammen aus der Systemkonfiguration.</p>
 <label>Adresse<br><textarea name="address" rows="3" cols="45"><?= $esc($this->settings['address']) ?></textarea></label><br>
 <label>UID / Steuernummer <input name="vat-id" value="<?= $esc($this->settings['vat-id']) ?>"></label><br>
 <label>Steuerhinweis (z. B. Befreiungsgrund, falls zutreffend)<br><textarea name="tax-note" rows="2" cols="45"><?= $esc($this->settings['tax-note']) ?></textarea></label><br>
 <label>Zahlungsinformationen (IBAN, Frist, Hinweise)<br><textarea name="payment" rows="3" cols="45"><?= $esc($this->settings['payment']) ?></textarea></label><br>
 <fieldset style="margin:12px 0;padding:12px">
 <legend>Rechnungslayout und Nummernkreis</legend>
+<label>Ausstellungsort (optional, sonst Ort aus Adresse) <input name="place" value="<?= $esc($this->settings['place']) ?>"></label><br>
+<label>Einleitung der Honorarnote (optional)<br><textarea name="intro" rows="2" cols="55" placeholder="Für die Nutzung der Ordinationsräumlichkeiten stelle ich Ihnen folgende Leistungen in Rechnung:"><?= $esc($this->settings['intro']) ?></textarea></label><br>
+<label>Unterschriftszeile (optional) <input name="signature" value="<?= $esc($this->settings['signature']) ?>"></label><br>
+<label>Bankverbindung im Fußbereich (optional)<br><textarea name="bank-details" rows="4" cols="45" placeholder="Bank&#10;IBAN: …&#10;BIC/SWIFT: …"><?= $esc($this->settings['bank-details']) ?></textarea></label><br>
+<p class="small-text gray">Die Zahlungsinformationen oben bleiben im Brieftext erhalten. Bei hinterlegter Bankverbindung wird diese zusätzlich im Fußbereich angezeigt.</p>
 <?php if ($invoiceSettings['logo']): ?><p><img src="<?= $esc($url.'&logo=1') ?>" alt="Aktuelles Rechnungslogo" style="max-width:180px;max-height:80px"></p><?php endif; ?>
 <label>Logo (PNG oder JPEG, max. 1 MB) <input type="file" name="logo" accept="image/png,image/jpeg"></label><br>
 <?php if ($invoiceSettings['logo']): ?><label><input type="checkbox" name="remove_logo" value="1"> Vorhandenes Logo entfernen</label><br><?php endif; ?>
