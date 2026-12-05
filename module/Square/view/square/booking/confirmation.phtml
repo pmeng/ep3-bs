@@ -22,8 +22,9 @@ $this->setup(array(
 
 <div class="padded">
 
-    <form method="post" action="<?= $this->escapeHtmlAttr($this->url) ?>">
+    <form id="sb-booking-confirmation" method="post" action="<?= $this->escapeHtmlAttr($this->url) ?>">
 
+        <div id="sb-booking-price-summary" aria-live="polite">
         <?php
 
         $pricingSummary = $this->squarePricingSummary($dateStart, $dateEnd, $square, $this->quantityChoosen, $this->products);
@@ -35,16 +36,18 @@ $this->setup(array(
         }
 
         ?>
+        </div>
 
         <?php if ($this->equipmentMode==='choice' && $this->equipmentAvailable): ?>
             <h2>Zusatzausstattung</h2>
             <input type="hidden" name="bf-equipment-present" value="1">
             <div class="sandbox"><?= $this->squareProductChoice($square, $dateStart, $this->products) ?></div>
-            <p>Wählen Sie die gewünschte Ausstattung aus. Bei einer Änderung wird vor der verbindlichen Buchung die Preisübersicht aktualisiert.</p>
+            <p>Wählen Sie die gewünschte Ausstattung aus. Die Preisübersicht wird automatisch aktualisiert.</p>
+            <p id="sb-equipment-price-status" role="status" aria-live="polite"></p>
             <?php if ($this->equipmentReviewed): ?>
                 <p class="green">Auswahl übernommen. Bitte prüfen Sie die aktualisierte Übersicht und bestätigen Sie die Buchung.</p>
             <?php endif; ?>
-            <button type="submit" name="bf-equipment-preview" value="1" class="default-button">Auswahl übernehmen</button>
+            <button type="submit" name="bf-equipment-preview" value="1" class="default-button">Preis aktualisieren</button>
             <div class="separator separator-line"></div>
         <?php elseif ($this->equipmentMode==='choice'): ?>
             <p>Für diesen Raum und Termin ist keine Zusatzausstattung verfügbar.</p>
@@ -151,5 +154,9 @@ $this->setup(array(
         </div>
 
     </form>
+
+    <?php if ($this->equipmentMode === 'choice' && $this->equipmentAvailable): ?>
+        <?= $this->ajaxAwareScript('js/controller/square/booking/confirmation.js') ?>
+    <?php endif; ?>
 
 </div>
