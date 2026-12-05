@@ -63,4 +63,20 @@ require $init;
 /**
  * Initialize our application with the provided configuration file and ruuuuun!
  */
-Zend\Mvc\Application::init(require 'config/application.php')->run();
+$application = Zend\Mvc\Application::init(require 'config/application.php');
+$application->run();
+
+// Check after dispatch so settings saved by this request are already effective.
+// On PHP-FPM the response can be completed before the invoice job starts.
+if (PHP_SAPI !== 'cli' && $application->getResponse()->getStatusCode() < 400) {
+    try {
+        (new \Booking\Service\MonthlyBillingRunner($application->getServiceManager()))->runIfDue(static function () {
+            ignore_user_abort(true);
+            ini_set('display_errors', '0');
+            if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
+            if (function_exists('fastcgi_finish_request')) fastcgi_finish_request();
+        });
+    } catch (\Throwable $error) {
+        error_log('Automatischer Rechnungslauf: ' . $error->getMessage());
+    }
+}

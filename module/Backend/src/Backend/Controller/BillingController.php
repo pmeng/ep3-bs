@@ -3,6 +3,7 @@ namespace Backend\Controller;
 
 use Booking\Service\BillingService;
 use Booking\Service\InvoicePdf;
+use Booking\Service\MonthlyBillingRunner;
 use Zend\Mvc\Controller\AbstractActionController;
 use Zend\Session\Container;
 
@@ -27,6 +28,7 @@ class BillingController extends AbstractActionController
                 $action=$this->params()->fromPost('operation');
                 if ($action==='settings') {
                     $this->authorize('admin.config');
+                    $autoIssueDay=MonthlyBillingRunner::validateDay($this->params()->fromPost('auto_issue_day',$options->get(MonthlyBillingRunner::DAY_OPTION,'0')));
                     $logo=$this->params()->fromPost('remove_logo')==='1'?'':null;
                     $file=$this->getRequest()->getFiles()->get('logo');
                     if (is_array($file) && ($file['error']??UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_NO_FILE) {
@@ -46,6 +48,7 @@ class BillingController extends AbstractActionController
                         $value=$this->params()->fromPost($field);
                         if (is_string($value)) $options->set('billing.issuer.'.$field, trim($value));
                     }
+                    $options->set(MonthlyBillingRunner::DAY_OPTION,(string)$autoIssueDay);
                 } elseif ($action==='issue') {
                     if (!$options->get('billing.issuer.address')) throw new \RuntimeException('Bitte zuerst die Rechnungssteller-Adresse hinterlegen.');
                     $iid=$billing->issue($period,(int)$this->params()->fromPost('uid'));
@@ -96,6 +99,8 @@ class BillingController extends AbstractActionController
         foreach ($groups as &$group) if ($group['invoice']) $group['invoice']=$billing->invoice($group['invoice']['iid']);
         return ['month'=>$period,'groups'=>$groups,'token'=>$session->token,'error'=>$error,'notice'=>$notice,'invoiceSettings'=>$invoiceSettings,'legacyCancellations'=>$billing->legacyCancellations($period),
             'squareManager'=>$sm->get('Square\Manager\SquareManager'),
+            'autoIssueDay'=>(int)$options->get(MonthlyBillingRunner::DAY_OPTION,'0'),
+            'autoIssueState'=>MonthlyBillingRunner::decodeState($options->get(MonthlyBillingRunner::STATE_OPTION,'')),
             'canIssue'=>(clone BillingService::month($period))->modify('+1 month')<=new \DateTime(),
             'settings'=>['address'=>$options->get('billing.issuer.address',''),'vat-id'=>$options->get('billing.issuer.vat-id',''),'payment'=>$options->get('billing.issuer.payment',''),'tax-note'=>$options->get('billing.issuer.tax-note',''),'place'=>$options->get('billing.issuer.place',''),'signature'=>$options->get('billing.issuer.signature',''),'intro'=>$options->get('billing.issuer.intro',''),'bank-details'=>$options->get('billing.issuer.bank-details','')]];
     }
