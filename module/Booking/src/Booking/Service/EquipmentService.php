@@ -36,6 +36,7 @@ class EquipmentService
         $bookingManager = $this->sm->get('Booking\Manager\BookingManager');
         $bills = $manager->getBy(['bid' => $booking->need('bid')]);
         $map = self::billMap($booking);
+        $hourlyRates=json_decode($booking->getMeta(BillingService::HOURLY_META_KEY,'{}'),true)?:[];
         $db = $this->sm->get('Zend\Db\Adapter\Adapter')->getDriver()->getConnection()->getResource();
         $invoiceCheck = $db->prepare('SELECT iid FROM bs_invoices WHERE uid=? AND period=?');
         $added=0;
@@ -66,12 +67,14 @@ class EquipmentService
                 $data += ['bid'=>$booking->need('bid'),'service_start'=>$from,'service_end'=>$to];
                 $bill=$manager->save(new Bill($data));
                 $map[$bill->need('bbid')]=(int)$id;
+                $hourlyRates[$bill->need('bbid')]=$product->getNetHourlyCents();
                 $bills[$bill->need('bbid')]=$bill;
                 $added++;
             }
         }
         if ($added) {
             $booking->setMeta(self::META_KEY,json_encode($map,JSON_THROW_ON_ERROR));
+            $booking->setMeta(BillingService::HOURLY_META_KEY,json_encode($hourlyRates,JSON_THROW_ON_ERROR));
             $bookingManager->save($booking);
         }
         return $added;
