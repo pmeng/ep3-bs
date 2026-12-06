@@ -23,7 +23,7 @@ class Links extends AbstractHelper
         $links = $view->placeholder('links')->getValue();
 
         if ($links) {
-            $html .= '<div class="links-forth left-text no-wrap">';
+            $html .= '<div class="links-forth left-text">';
             $html .= '<div class="light-gray">' . $view->translate('Related pages') . ':</div>';
             $html .= '<ul>';
 
@@ -37,7 +37,7 @@ class Links extends AbstractHelper
         }
 
         if ($html) {
-            $html = '<div class="links centered-text no-print">' . $html . '</div>';
+            $html = '<div class="links centered-text no-print" style="clear:both;position:relative;inset:auto;float:none;display:flex;flex-wrap:wrap;justify-content:center;gap:16px;margin-top:16px">' . $html . '</div>';
         }
 
         return $html;

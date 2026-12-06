@@ -6,7 +6,7 @@ $this->setup(array(
     'back' => true,
     'links' => array(
         'Booking-Administration' => $this->url('backend/booking'),
-        'Event-Administration' => $this->url('backend/event'),
+
         'Configuration' => $this->url('backend/config'),
     ),
 ));
@@ -15,6 +15,7 @@ $this->setup(array(
 
 <div style="position: relative">
     <h1><?= $this->t('User-Administration') ?></h1>
+    <p><a class="default-button" href="<?= $this->url('backend/user',[],['query'=>['merge'=>'1']]) ?>">Benutzer zusammenführen</a></p>
 
     <div style="position: absolute; top: 0.4rem; right: 0.4rem">
         <p><a href="<?= $this->url('backend/user/edit') ?>" class="unlined gray"><span class="symbolic symbolic-plus"><?= $this->t('New user') ?></span></a></p>

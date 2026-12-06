@@ -199,8 +199,8 @@ $this->setup(array(
             <?php if ($this->sessionUser->can('admin.event')): ?>
                 <span class="gray" style="margin: 0 8px;"><?= $this->t('or') ?></span>
 
-                <a href="<?= $this->url('backend/event/edit', [], ['query' => ['ds' => $this->query['ds'], 'ts' => $this->query['ts'], 'te' => $this->query['te'], 's' => $this->query['s']]]) ?>" class="gray">
-                    <span class="symbolic symbolic-date"><?= $this->t('New event') ?></span>
+                <a href="<?= $this->url('backend/event', [], ['query' => ['ds' => $this->query['ds'], 'ts' => $this->query['ts'], 'te' => $this->query['te'], 's' => $this->query['s']]]) ?>" class="gray">
+                    <span class="symbolic symbolic-date">Buchungssperre erstellen</span>
                 </a>
             <?php endif; ?>
         <?php endif; ?>

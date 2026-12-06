@@ -87,7 +87,9 @@ class UserSessionManager extends AbstractManager
                 $container = $this->getSessionContainer();
 
                 if (isset($container->uid) && is_numeric($container->uid) && $container->uid > 0) {
-                    return $this->user = $this->userManager->get($container->uid, false);
+                    $user=$this->userManager->get($container->uid,false);
+                    if ($user && $user->getMeta('merged-into')) { unset($container->uid); return null; }
+                    return $this->user=$user;
                 }
             }
         }

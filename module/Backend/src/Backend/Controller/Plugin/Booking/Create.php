@@ -66,6 +66,8 @@ class Create extends AbstractPlugin
                 $user = $this->userManager->create($user);
             }
 
+            if ($user->getMeta('merged-into')) throw new \RuntimeException('Dieses Benutzerkonto wurde zusammengeführt. Bitte das Zielkonto auswählen.');
+
             /* Determine square */
 
             if ($square instanceof Square) {
@@ -147,17 +149,23 @@ class Create extends AbstractPlugin
             $sm = $controller->getServiceLocator();
             $priceManager = $sm->get('Square\Manager\SquarePricingManager');
             $billManager = $sm->get('Booking\Manager\Booking\BillManager');
+            $hourlyRates=[];
             foreach ($reservations as $reservation) {
                 [$start,$end] = \Booking\Service\BillingService::interval(['date'=>$reservation->need('date'),'time_start'=>$reservation->need('time_start'),'time_end'=>$reservation->need('time_end')]);
+                \Event\Manager\BlockingRules::assertAvailable($sm->get('Event\Manager\EventManager'),(int)$square->need('sid'),$start,$end);
                 if ($actor->get('status') !== 'admin' && \Square\Service\Changeover::hasConflict($this->reservationManager,$this->bookingManager,$square,$user->need('uid'),$start,$end)) {
                     throw new \RuntimeException('Wechselpuffer erforderlich.');
                 }
                 $price = $priceManager->getFinalPricingInRange(clone $start,clone $end,$square,$quantity);
-                if ($price) $billManager->save(new \Booking\Entity\Booking\Bill([
+                if ($price) { $bill=$billManager->save(new \Booking\Entity\Booking\Bill([
                     'bid'=>$booking->need('bid'),'description'=>$square->need('name'),'quantity'=>$quantity,
                     'time'=>$price['seconds'],'price'=>$price['price'],'rate'=>$price['rate'],'gross'=>1,
                     'service_start'=>$start->format('Y-m-d H:i:s'),'service_end'=>$end->format('Y-m-d H:i:s'),
-                ]));
+                ])); $hourlyRates[$bill->need('bbid')]=$price['net_hourly_cents']??null; }
+            }
+            if ($hourlyRates) {
+                $booking->setMeta(\Booking\Service\BillingService::HOURLY_META_KEY,json_encode($hourlyRates,JSON_THROW_ON_ERROR));
+                $this->bookingManager->save($booking);
             }
 
             if ($equipment) $controller->authorize('admin.booking');

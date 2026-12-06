@@ -17,10 +17,18 @@ class EventConflict extends AbstractHelper
             }
 
             if (count($events) > 1) {
-                return $view->calendarCellLink($this->view->t('Conflict'), $view->url('backend/event/edit-choice', [], $cellLinkParams), 'cc-conflict');
+                return $view->calendarCellLink($this->view->t('Conflict'), $view->url('backend/event'), 'cc-conflict');
             }
         }
 
+        if ($user) {
+            foreach ($reservations as $reservation) {
+                $booking=$reservation->getExtra('booking');
+                if ($booking && $booking->get('uid')==$user->get('uid')) {
+                    return $view->calendarCellLink('Ihre Buchung', $view->url('square', [], $cellLinkParams), 'cc-own');
+                }
+            }
+        }
         $event = current($events);
         return $view->calendarCellRenderEvent($user, $event, $cellLinkParams);
     }

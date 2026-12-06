@@ -1,60 +1,20 @@
 <?php
-
-$this->setup(array(
-    'title' => 'Administration',
-    'panel' => 'centered-panel',
-    'back' => true,
-));
-
+$this->setup(['title'=>'Administration','panel'=>'centered-panel','back'=>true]);
+$entries=[
+ ['backend/user','Benutzer','Benutzer verwalten','backend/user/stats'],
+ ['backend/booking','Buchungen','Buchungen verwalten','backend/booking/stats'],
+ ['backend/billing','Abrechnung','Monatliche Rechnungen',null],
+ ['backend/billing','Rechnungskontrolle','Offene Rechnungen und Zahlungen',null,['mode'=>'payments']],
+ ['backend/event','Buchungssperren','Einzel- und Dauertermine blockieren',null],
+ ['backend/config','Konfiguration','Systemeinstellungen',null],
+];
 ?>
-
-<div>
-    <h1 class="no-ajax"><?= $this->t('Administration') ?></h1>
-
-    <div class="no-ajax separator-small"></div>
-
-    <div style="margin-bottom: 8px;">
-        <a href="<?= $this->url('backend/user') ?>" class="default-button" style="width: 150px; text-align: left;"><span class="symbolic symbolic-user"><?= $this->t('Users') ?></span></a>
-        <span class="no-ajax gray" style="margin-left: 16px;">
-            <?= $this->t('Create, edit or delete the users of your system') ?>
-        </span>
-    </div>
-
-    <div style="margin-left: 14px; margin-bottom: 16px;">
-        <a href="<?= $this->url('backend/user/stats') ?>" class="unlined gray"><span class="symbolic symbolic-stats"><?= $this->t('Statistic') ?></span></a>
-    </div>
-
-    <div style="margin-bottom: 8px;">
-        <a href="<?= $this->url('backend/booking') ?>" class="default-button" style="width: 150px; text-align: left;"><span class="symbolic symbolic-booking"><?= $this->t('Bookings') ?></span></a>
-        <span class="no-ajax gray" style="margin-left: 16px;">
-            <?= $this->t('Create, edit or delete the bookings of your system') ?>
-        </span>
-    </div>
-
-    <div style="margin-left: 14px; margin-bottom: 16px;">
-        <a href="<?= $this->url('backend/booking/stats') ?>" class="unlined gray"><span class="symbolic symbolic-stats"><?= $this->t('Statistic') ?></span></a>
-    </div>
-
-    <div style="margin-bottom: 16px;">
-        <a href="<?= $this->url('backend/billing') ?>" class="default-button" style="width:150px;">Abrechnung</a>
-        <span class="gray">Monatliche Abrechnungen und Rechnungen</span>
-    </div>
-
-    <div style="margin-bottom: 8px;">
-        <a href="<?= $this->url('backend/event') ?>" class="default-button" style="width: 150px; text-align: left;"><span class="symbolic symbolic-date"><?= $this->t('Events') ?></span></a>
-        <span class="no-ajax gray" style="margin-left: 16px;">
-            <?= $this->t('Create, edit or delete the events of your system') ?>
-        </span>
-    </div>
-
-    <div style="margin-left: 14px; margin-bottom: 16px;">
-        <a href="<?= $this->url('backend/event/stats') ?>" class="unlined gray"><span class="symbolic symbolic-stats"><?= $this->t('Statistic') ?></span></a>
-    </div>
-
-    <div>
-        <a href="<?= $this->url('backend/config') ?>" class="default-button" style="width: 150px; text-align: left;"><span class="symbolic symbolic-config"><?= $this->t('Configuration') ?></span></a>
-        <span class="no-ajax gray" style="margin-left: 16px;">
-            <?= $this->t('Configure your system just as you need it') ?>
-        </span>
-    </div>
+<h1 class="no-ajax"><?= $this->t('Administration') ?></h1>
+<div class="separator-small"></div>
+<?php foreach ($entries as $entry): ?>
+<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin-bottom:16px">
+    <a class="default-button" style="width:150px;text-align:left" href="<?= $this->escapeHtmlAttr($this->url($entry[0],[],['query'=>$entry[4]??[]])) ?>"><?= $this->escapeHtml($entry[1]) ?></a>
+    <?php if ($entry[3]): ?><a class="unlined gray" href="<?= $this->url($entry[3]) ?>"><span class="symbolic symbolic-stats"><?= $this->t('Statistic') ?></span></a><?php endif; ?>
+    <span class="gray no-ajax"><?= $this->escapeHtml($entry[2]) ?></span>
 </div>
+<?php endforeach; ?>

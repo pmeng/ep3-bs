@@ -1,46 +1,28 @@
 <?php
-
-$this->setup(array(
-    'title' => 'Event-Administration',
-    'panel' => 'centered-panel large-sized',
-    'back' => true,
-    'links' => array(
-        'User-Administration' => $this->url('backend/user'),
-        'Booking-Administration' => $this->url('backend/booking'),
-        'Configuration' => $this->url('backend/config'),
-    ),
-));
-
+$this->setup(['title'=>'Buchungssperren','panel'=>'centered-panel large-sized','back'=>['Administration'=>$this->url('backend')]]);
+$esc=fn($s)=>$this->escapeHtml((string)$s);
+$url=$this->url('backend/event');
+$days=[1=>'Mo',2=>'Di',3=>'Mi',4=>'Do',5=>'Fr',6=>'Sa',7=>'So'];
+$fields=function($r)use($esc,$days){ ?>
+<label>Raum <select name="sid"><option value="0">Alle Räume</option><?php foreach($this->squares as $id=>$square): ?><option value="<?= (int)$id ?>" <?= ($r['sid']??0)==$id?'selected':'' ?>><?= $esc($square->get('name')) ?></option><?php endforeach;?></select></label><br>
+<label>Ab <input required type="date" name="from" value="<?= $esc($r['from']??date('Y-m-d')) ?>"></label>
+<label>Bis (optional) <input type="date" name="to" value="<?= $esc($r['to']??'') ?>"></label><br>
+<label>Von <input required type="time" name="start" value="<?= $esc($r['start']??'08:00') ?>"></label>
+<label>Bis <input required type="text" name="end" pattern="[0-9]{2}:[0-9]{2}" value="<?= $esc($r['end']??'12:00') ?>" size="6"></label><br>
+<?php foreach($days as $id=>$name): ?><label><input type="checkbox" name="days[]" value="<?= $id ?>" <?= in_array($id,$r['days']??[],true)?'checked':'' ?>><?= $name ?></label> <?php endforeach; ?>
+<br><label>Ausnahmetage (JJJJ-MM-TT, je Zeile)<br><textarea name="exceptions" rows="3" cols="40"><?= $esc(implode("
+",$r['exceptions']??[])) ?></textarea></label>
+<?php };
 ?>
-
-<div>
-    <h1><?= $this->t('Event-Administration') ?></h1>
-
-    <div class="separator-small"></div>
-
-    <p><?= $this->t('Here you can create, edit or delete the events of your system.') ?></p>
-
-    <div class="separator separator-line"></div>
-
-    <?= $this->partial('backend/event/index.datepicker.phtml', ['dateStart' => $this->dateStart, 'dateEnd' => $this->dateEnd]) ?>
-
-    <div class="separator separator-line"></div>
-
-    <div class="centered-text" style="padding: 16px 0 16px 0;">
-
-        <?php if ($this->events): ?>
-
-            <?= $this->backendEventsFormat($this->events, $this->dateStart, $this->dateEnd) ?>
-
-        <?php else: ?>
-
-            <?php if ($this->dateStart || $this->dateEnd): ?>
-                <p><span class="red"><?= sprintf($this->t('%sNo events found%s for this search'), '<b>', '</b>') ?></span></p>
-            <?php endif; ?>
-
-            <p><a href="<?= $this->url('backend/event/edit') ?>" class="unlined gray"><span class="symbolic symbolic-plus"><?= $this->t('New event') ?></span></a></p>
-
-        <?php endif; ?>
-
-    </div>
-</div>
+<h1>Buchungssperren</h1>
+<p>Einzeltermine oder wöchentlich wiederkehrende Sperren. Ohne Wochentage gilt nur der Starttag; ohne Enddatum läuft eine Wochensperre dauerhaft. Bestehende Buchungen bleiben erhalten.</p>
+<?php if($this->error):?><p class="red"><?= $esc($this->error) ?></p><?php endif;?>
+<fieldset><legend>Neue Buchungssperre</legend><form method="post" action="<?= $esc($url) ?>"><input type="hidden" name="token" value="<?= $esc($this->token) ?>"><input type="hidden" name="operation" value="save"><?php $fields($this->defaults); ?><br><button class="default-button">Sperre erstellen</button></form></fieldset>
+<?php foreach($this->rules as $id=>$rule): ?>
+<fieldset style="margin-top:16px"><legend>Sperre #<?= (int)$id ?></legend>
+<form method="post" action="<?= $esc($url) ?>"><input type="hidden" name="token" value="<?= $esc($this->token) ?>"><input type="hidden" name="id" value="<?= (int)$id ?>"><input type="hidden" name="operation" value="save"><?php $fields($rule); ?><br><button class="default-button">Speichern</button></form>
+<form method="post" action="<?= $esc($url) ?>"><input type="hidden" name="token" value="<?= $esc($this->token) ?>"><input type="hidden" name="id" value="<?= (int)$id ?>"><input type="hidden" name="operation" value="exception"><label>Weiteren Ausnahmetag hinzufügen <input required type="date" name="exception"></label><button class="default-button">Hinzufügen</button></form>
+<form method="post" action="<?= $esc($url) ?>"><input type="hidden" name="token" value="<?= $esc($this->token) ?>"><input type="hidden" name="id" value="<?= (int)$id ?>"><button name="operation" value="delete" class="default-button" onclick="return confirm('Sperre entfernen?')">Entfernen</button></form>
+</fieldset>
+<?php endforeach;?>
+<?php if($this->legacy): ?><h2>Vorhandene ältere Sperren</h2><?php foreach($this->legacy as $event): ?><form method="post" action="<?= $esc($url) ?>"><input type="hidden" name="token" value="<?= $esc($this->token) ?>"><input type="hidden" name="id" value="<?= (int)$event->get('eid') ?>"><?= $esc($event->get('datetime_start').' – '.$event->get('datetime_end')) ?> <button class="default-button" name="operation" value="legacy-delete" onclick="return confirm('Sperre entfernen?')">Entfernen</button></form><?php endforeach;endif;?>

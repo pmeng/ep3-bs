@@ -72,6 +72,12 @@ $this->headScript()->appendFile($this->basePath('js/controller/backend/config/be
                 </td>
             </tr>
 
+            <tr><td class="default-form-label-row">Kopfbereich</td><td>
+                <input type="hidden" name="topbar-present" value="1">
+                <?php foreach (['infos'=>'Infos & Bilder über','contact'=>'Gefällt Ihnen unser Angebot','phone'=>'Telefonische Buchung'] as $key=>$label): ?>
+                    <label style="display:block"><input type="checkbox" name="topbar-<?= $key ?>" value="1" <?= $this->option('service.topbar.'.$key,'true')==='true'?'checked':'' ?>> <?= $this->escapeHtml($label) ?></label>
+                <?php endforeach; ?>
+            </td></tr>
             <?= $this->formRowSubmit($form, 'cf-submit') ?>
         </table>
 

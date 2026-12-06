@@ -1,0 +1,22 @@
+<?php
+$this->setup(['title'=>'Benutzer zusammenführen','panel'=>'centered-panel','back'=>['Benutzer'=>$this->url('backend/user')]]);
+$esc=fn($s)=>$this->escapeHtml((string)$s);
+?>
+<h1>Benutzer zusammenführen</h1>
+<p>Die Buchungen, Stornierungen und vorhandenen Rechnungen des Quellkontos werden dem Zielkonto zugeordnet. Das Quellkonto wird deaktiviert. Bereits ausgestellte Rechnungen bleiben inhaltlich unverändert.</p>
+<?php if($this->error):?><p class="red"><?= $esc($this->error) ?></p><?php endif;?>
+<?php if($this->result):?><p class="green"><?= (int)$this->result['bookings'] ?> Buchungen übertragen, <?= (int)$this->result['equipment'] ?> Ausstattungspositionen ergänzt, <?= (int)$this->result['skipped'] ?> Buchungen bei der Ausstattung übersprungen.</p><?php endif;?>
+<form method="post" action="<?= $this->escapeHtmlAttr($this->url('backend/user',[],['query'=>['merge'=>'1']])) ?>">
+<input type="hidden" name="token" value="<?= $esc($this->token) ?>">
+<?php foreach(['source'=>'Quellkonto (wird deaktiviert)','target'=>'Zielkonto (bleibt bestehen)'] as $field=>$label):?>
+<p><label><?= $esc($label) ?><br><select name="<?= $field ?>" required><option value="">Bitte auswählen</option>
+<?php foreach($this->users as $user): if(!in_array($user->get('status'),['enabled','disabled','blocked','placeholder'],true))continue;?>
+<option value="<?= (int)$user->need('uid') ?>"><?= $esc($user->get('alias').' – '.$user->get('email').' (#'.$user->need('uid').')') ?></option>
+<?php endforeach;?></select></label></p><?php endforeach;?>
+<p><label>Zusatzausstattung für noch nicht abgerechnete Buchungen<br><select name="equipment"><option value="0">Keine Ergänzung</option>
+<?php foreach($this->products as $p): if(!$p->isHourly())continue;?><option value="<?= (int)$p->need('spid') ?>"><?= $esc($p->get('name')) ?></option><?php endforeach;?></select></label></p>
+<p><label>Ausstattung ergänzen bei <select name="equipment_owner"><option value="source">Buchungen des Quellkontos</option><option value="target">Bestehenden Buchungen des Zielkontos</option></select></label></p>
+<p>Stornierte oder bereits abgerechnete Buchungen werden nicht um zusätzliche Gebühren ergänzt. Bei unvereinbaren Rechnungen oder Ausstattungen wird nichts übertragen.</p>
+<p><label><input type="checkbox" name="confirm" value="1" required> Ich bestätige die Zusammenführung.</label></p>
+<button class="default-button" onclick="return confirm('Konten verbindlich zusammenführen?')">Zusammenführen</button>
+</form>

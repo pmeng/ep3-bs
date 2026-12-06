@@ -13,8 +13,8 @@ class EventForPrivileged extends AbstractHelper
 
         $eid = $event->need('eid');
 
-        $cellLabel = $event->getMeta('name', '?');
-        $cellUrl = $view->url('backend/event/edit', ['eid' => $eid]);
+        $cellLabel = 'Gesperrt';
+        $cellUrl = $view->url('backend/event');
         $cellClass = 'cc-event cc-group-' . $eid . ' squarebox-external-link';
 
         return $view->calendarCellLink($cellLabel, $cellUrl, $cellClass);

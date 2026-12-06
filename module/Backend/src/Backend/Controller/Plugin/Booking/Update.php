@@ -49,6 +49,10 @@ class Update extends AbstractPlugin
             $reservation = $this->reservationManager->get($rid);
             $booking = $this->bookingManager->get($reservation->get('bid'));
 
+            $oldSid=$booking->need('sid');
+            $oldDate=$reservation->need('date');
+            $oldStart=$reservation->need('time_start');
+            $oldEnd=$reservation->need('time_end');
             /* Update booking */
 
             if ($mode == null || $mode == 'booking') {
@@ -76,6 +80,8 @@ class Update extends AbstractPlugin
                 if (! ($user instanceof User)) {
                     $user = $this->userManager->create($newUser);
                 }
+
+                if ($user->getMeta('merged-into')) throw new \RuntimeException('Dieses Benutzerkonto wurde zusammengeführt. Bitte das Zielkonto auswählen.');
 
                 /* Determine square */
 
@@ -115,6 +121,14 @@ class Update extends AbstractPlugin
                 $this->reservationManager->save($reservation);
             }
 
+            if ($oldSid!=$booking->need('sid') || $oldDate!=$reservation->need('date') || substr($oldStart,0,5)!==substr($reservation->need('time_start'),0,5) || substr($oldEnd,0,5)!==substr($reservation->need('time_end'),0,5)) {
+                $targets=$oldSid!=$booking->need('sid')?$this->reservationManager->getBy(['bid'=>$booking->need('bid')]):[$reservation];
+                $manager=$controller->getServiceLocator()->get('Event\Manager\EventManager');
+                foreach ($targets as $current) {
+                    [$a,$b]=\Booking\Service\BillingService::interval(['date'=>$current->need('date'),'time_start'=>$current->need('time_start'),'time_end'=>$current->need('time_end')]);
+                    \Event\Manager\BlockingRules::assertAvailable($manager,(int)$booking->need('sid'),$a,$b);
+                }
+            }
             if ($controller->authorize()->get('status') !== 'admin') {
                 $square = $this->squareManager->get($booking->need('sid'));
                 foreach ($this->reservationManager->getBy(['bid'=>$booking->need('bid')]) as $current) {
