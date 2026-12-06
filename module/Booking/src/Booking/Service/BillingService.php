@@ -628,10 +628,13 @@ class BillingService
     }
     public function paymentOverview(): array
     {
-        return $this->rows("SELECT i.iid,i.period,i.invoice_number,i.issued_at,i.total_cents,
+        $invoices=$this->rows("SELECT i.iid,i.period,i.invoice_number,i.issued_at,i.total_cents,
             JSON_UNQUOTE(JSON_EXTRACT(i.snapshot,'$.recipient.name')) recipient_name,
             COALESCE((SELECT SUM(amount_cents) FROM bs_invoice_payments p WHERE p.iid=i.iid),0) paid_cents
-            FROM bs_invoices i ORDER BY period DESC,iid DESC");
+            FROM bs_invoices i");
+        // Sort the displayed number, including legacy numbers and longer sequences.
+        usort($invoices,static fn($a,$b)=>strnatcasecmp(self::number($a),self::number($b)) ?: ((int)$a['iid'] <=> (int)$b['iid']));
+        return $invoices;
     }
     public function invoices(int $uid): array { return $this->rows('SELECT i.*, COALESCE((SELECT SUM(amount_cents) FROM bs_invoice_payments p WHERE p.iid=i.iid),0) paid_cents FROM bs_invoices i WHERE uid=? ORDER BY period DESC',[$uid]); }
     public function invoice(int $iid): array
@@ -640,15 +643,24 @@ class BillingService
         if (!$row) throw new RuntimeException('Rechnung nicht gefunden.');
         return $row;
     }
-    public function payment(int $iid,int $amount,string $reference): void
+    public function payment(int $iid,int $amount,string $reference,?string $paidDate=null): void
     {
         if ($amount<=0) throw new RuntimeException('Ungültiger Zahlungsbetrag.');
+        $paidAt=date('Y-m-d H:i:s');
+        if ($paidDate!==null) {
+            if (!preg_match('/^\d{4}-\d{2}-\d{2}$/D',$paidDate)
+                || !($date=DateTime::createFromFormat('!Y-m-d',$paidDate))
+                || $date->format('Y-m-d')!==$paidDate || $paidDate>date('Y-m-d')) {
+                throw new RuntimeException('Bitte ein gültiges Überweisungsdatum eingeben (nicht in der Zukunft).');
+            }
+            $paidAt=$date->format('Y-m-d H:i:s');
+        }
         $this->db->beginTransaction();
         try {
             $this->rows('SELECT iid FROM bs_invoices WHERE iid=? FOR UPDATE',[$iid]);
             $invoice=$this->invoice($iid);
             if ($amount > (int)$invoice['total_cents']-(int)$invoice['paid_cents']) throw new RuntimeException('Zahlung übersteigt offenen Betrag.');
-            $this->exec('INSERT INTO bs_invoice_payments (iid,paid_at,amount_cents,reference) VALUES (?,?,?,?)',[$iid,date('Y-m-d H:i:s'),$amount,mb_substr($reference,0,255)]);
+            $this->exec('INSERT INTO bs_invoice_payments (iid,paid_at,amount_cents,reference) VALUES (?,?,?,?)',[$iid,$paidAt,$amount,mb_substr($reference,0,255)]);
             $this->db->commit();
         } catch (\Throwable $e) { $this->db->rollBack(); throw $e; }
     }

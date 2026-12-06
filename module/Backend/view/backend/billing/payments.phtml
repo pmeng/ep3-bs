@@ -21,7 +21,7 @@ $open=(int)$invoice['total_cents']-(int)$invoice['paid_cents']; ?>
 <td><?php if($open>0): ?><form method="post" action="<?= $esc($url) ?>" style="display:flex;flex-wrap:wrap;gap:4px">
 <input type="hidden" name="token" value="<?= $esc($this->token) ?>"><input type="hidden" name="operation" value="payment"><input type="hidden" name="iid" value="<?= (int)$invoice['iid'] ?>">
 <input aria-label="Zahlungsbetrag" name="amount" required size="8" value="<?= $esc(number_format($open/100,2,',','')) ?>">
-<input aria-label="Vermerk" name="reference" placeholder="Vermerk" size="12"><button class="default-button">Erfassen</button>
+<label>Überweisungsdatum <input type="date" name="paid_date" required value="<?= date('Y-m-d') ?>" max="<?= date('Y-m-d') ?>"></label><button class="default-button">Erfassen</button>
 </form><?php else:?>Bezahlt<?php endif;?></td>
 </tr><?php endforeach;?>
 </table></div>
