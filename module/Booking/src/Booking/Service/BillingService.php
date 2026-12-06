@@ -412,20 +412,43 @@ class BillingService
         return self::formatNumber($prefix,$year,$sequence,(int)$settings['year_digits'],(int)$settings['sequence_digits']);
     }
 
-    public function issueBatch(string $period): array
+    public function issueBatch(string $period, bool $automatic=false): array
     {
         if ((clone self::month($period))->modify('+1 month') > new DateTime()) throw new RuntimeException('Nur abgeschlossene Monate können abgerechnet werden.');
+        if ($automatic && $period!==date('Y-m',strtotime('first day of last month'))) {
+            throw new RuntimeException('Der automatische Rechnungslauf darf nur den Vormonat abrechnen.');
+        }
         $result=['created'=>0,'existing'=>0,'sent'=>0,'errors'=>[]];
+        $options=$this->sm->get('Base\Manager\OptionManager');
+        if ($automatic && $options->get(MonthlyBillingRunner::manualClosedOption($period),'0')==='1') return $result;
         $settings=$this->invoiceSettings();
         foreach ($this->preview($period) as $uid=>$group) {
             if (!$group['invoice'] && !$group['items'] && !$group['warnings']) continue;
             try {
-                $id=$this->issue($period,(int)$uid);
-                $result[$group['invoice']?'existing':'created']++;
+                // Existing manual invoices are not part of the automatic run,
+                // even when automatic mail delivery is switched on later.
+                if ($automatic && $group['invoice']) {
+                    $result['existing']++;
+                    $snapshot=json_decode($group['invoice']['snapshot'],true);
+                    if (empty($snapshot['automatic_issue'])) continue;
+                    $id=(int)$group['invoice']['iid'];
+                } else {
+                    $created=false;
+                    $id=$this->issue($period,(int)$uid,$automatic,$created);
+                    $result[$created?'created':'existing']++;
+                    if ($automatic && !$created) {
+                        // A manual issue may have won a concurrent race.
+                        $snapshot=json_decode($this->invoice($id)['snapshot'],true);
+                        if (empty($snapshot['automatic_issue'])) continue;
+                    }
+                }
                 if ($settings['auto_send'] && $this->sendInvoice($id)) $result['sent']++;
             } catch (\Throwable $e) {
                 $result['errors'][]=$group['name'].': '.$e->getMessage();
             }
+        }
+        if (!$automatic && !$result['errors']) {
+            $options->set(MonthlyBillingRunner::manualClosedOption($period),'1');
         }
         return $result;
     }
@@ -560,9 +583,11 @@ class BillingService
         ],'items'=>$group['items']];
     }
 
-    public function issue(string $period, int $uid): int
+    public function issue(string $period, int $uid, bool $automatic=false, ?bool &$created=null): int
     {
+        $created=false;
         $date=self::month($period);
+        if ($automatic && $period!==date('Y-m',strtotime('first day of last month'))) throw new RuntimeException('Der automatische Rechnungslauf darf nur den Vormonat abrechnen.');
         if ((clone $date)->modify('+1 month') > new DateTime()) throw new RuntimeException('Nur abgeschlossene Monate können abgerechnet werden.');
         $this->db->beginTransaction();
         try {
@@ -574,6 +599,7 @@ class BillingService
             if ($group['warnings']) throw new RuntimeException('Bitte zuerst fehlende Preispositionen klären.');
             $settings=$this->invoiceSettings();
             $snapshot=$this->invoiceSnapshot($uid,$settings);
+            $snapshot['automatic_issue']=$automatic;
             $snapshot['item_hourly_rates']=array_column($group['items'],'net_hourly_cents','source_key');
             if (!$snapshot['issuer']['name'] || !$snapshot['issuer']['address'] || !$snapshot['recipient']['name'] || !$snapshot['recipient']['address']) throw new RuntimeException('Bitte vollständige Rechnungssteller- und Empfängeradresse hinterlegen.');
             $issuedAt=new DateTime();
@@ -586,6 +612,7 @@ class BillingService
             foreach ($group['items'] as $item) $this->exec('INSERT INTO bs_invoice_items (iid,description,service_date,net_cents,tax_cents,total_cents,vat_rate,source_key) VALUES (?,?,?,?,?,?,?,?)',
                 [$id,$item['description'],$item['service_date'],$item['net_cents'],$item['tax_cents'],$item['total_cents'],$item['vat_rate'],$item['source_key']]);
             $this->db->commit();
+            $created=true;
             return $id;
         } catch (\Throwable $e) { if($this->db->inTransaction()) $this->db->rollBack(); throw $e; }
     }

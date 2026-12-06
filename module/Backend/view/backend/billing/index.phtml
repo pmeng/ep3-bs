@@ -43,10 +43,10 @@ $invoiceSettings=$this->invoiceSettings;
 <fieldset style="margin:12px 0;padding:12px">
 <legend>Automatischer Rechnungslauf</legend>
 <label>Rechnungen ab dem <input type="number" name="auto_issue_day" min="0" max="31" step="1" value="<?= (int)$this->autoIssueDay ?>" required style="width:65px">. des Monats erstellen (0 = deaktiviert)</label>
-<p class="small-text gray">Beim ersten regulären Webseitenaufruf ab diesem Tag werden die Rechnungen des Vormonats automatisch erstellt. Bei kürzeren Monaten gilt der letzte Monatstag. Kein Cronjob nötig. Sind automatische E-Mails aktiviert, werden die erstellten Rechnungen auch versendet. Fehler werden bei weiteren Aufrufen frühestens nach einer Stunde erneut versucht.</p>
+<p class="small-text gray">Beim ersten regulären Webseitenaufruf ab diesem Tag werden ausschließlich noch nicht ausgestellte Rechnungen des Vormonats automatisch erstellt. Manuell abgeschlossene Monate und manuell ausgestellte Rechnungen werden übersprungen. Bei kürzeren Monaten gilt der letzte Monatstag. Kein Cronjob nötig. Sind automatische E-Mails aktiviert, werden die erstellten Rechnungen auch versendet. Fehler werden bei weiteren Aufrufen frühestens nach einer Stunde erneut versucht.</p>
 <?php $run=$this->autoIssueState; if ($run): ?>
     <p>Letzter Rechnungslauf: <strong><?= $esc($run['period']??'') ?></strong> · <?= !empty($run['attempted_at'])?$esc(date('d.m.Y H:i',(int)$run['attempted_at'])):'' ?>
-        · <?= !empty($run['completed'])?'Erfolgreich':(!empty($run['running'])?'Gestartet / noch nicht abgeschlossen':'Prüfung erforderlich') ?>
+        · <?= !empty($run['skipped_manual'])?'Bereits manuell abgeschlossen':(!empty($run['completed'])?'Erfolgreich':(!empty($run['running'])?'Gestartet / noch nicht abgeschlossen':'Prüfung erforderlich')) ?>
     </p>
     <p class="small-text"><?= (int)($run['created']??0) ?> erstellt, <?= (int)($run['existing']??0) ?> bereits vorhanden, <?= (int)($run['sent']??0) ?> versendet, <?= (int)($run['error_count']??0) ?> Fehler.</p>
     <?php if (!empty($run['errors'])): ?><ul class="red"><?php foreach ($run['errors'] as $problem): ?><li><?= $esc($problem) ?></li><?php endforeach; ?></ul><?php endif; ?>

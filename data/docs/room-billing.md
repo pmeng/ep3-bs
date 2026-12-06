@@ -128,6 +128,11 @@ Ein Datenbank-Lock verhindert parallele automatische Läufe. Nach einem
 erfolgreichen Lauf wird der Monat nicht erneut bearbeitet. Bei einem Fehler
 oder Abbruch wird frühestens nach einer Stunde beim nächsten Webseitenaufruf
 erneut versucht; bereits ausgestellte Rechnungen werden nicht doppelt erstellt.
+Der Webseiten-Auslöser verarbeitet ausschließlich den unmittelbaren Vormonat.
+Ein erfolgreich manuell abgeschlossener Monatslauf wird vollständig übersprungen;
+einzeln manuell ausgestellte Rechnungen werden ebenfalls nicht automatisch
+versendet. Nur noch offene Rechnungen werden erstellt, und fehlgeschlagene
+Versandversuche automatisch erstellter Rechnungen können erneut versucht werden.
 Der letzte Lauf und Fehler sind in den Abrechnungseinstellungen sichtbar.
 Ohne Webseitenaufruf findet kein Lauf statt. Wenn ein ganzer Monat verpasst
 wird, kann der betreffende Abrechnungsmonat weiterhin manuell erstellt werden.
