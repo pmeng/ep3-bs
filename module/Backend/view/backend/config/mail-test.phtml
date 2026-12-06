@@ -1,0 +1,26 @@
+<?php
+$this->setup([
+    'title'=>'E-Mail-Test',
+    'panel'=>'centered-panel large-sized',
+    'back'=>['Configuration'=>$this->url('backend/config')],
+]);
+?>
+<div class="padded">
+    <h1>E-Mail-Versand testen</h1>
+    <p>Eine Test-E-Mail wird mit denselben Mail-Einstellungen wie beim Rechnungsversand verschickt. Es werden keine Rechnungen erstellt oder verändert und keine Rechnungskopien versendet.</p>
+    <p><strong>Absender:</strong> <?= $this->escapeHtml($this->sender ?: 'Nicht konfiguriert') ?><br>
+       <strong>Versandart:</strong> <?= $this->escapeHtml($this->type ?: 'Nicht konfiguriert') ?></p>
+    <?php if ($this->type === 'file'): ?>
+        <p class="gray">Datei-Testmodus: Die Nachricht wird lokal gespeichert, nicht per E-Mail zugestellt.</p>
+    <?php endif; ?>
+    <?php if ($this->result): ?>
+        <p role="status" class="<?= $this->result['ok'] ? 'green' : 'red' ?>"><?= $this->escapeHtml($this->result['message']) ?></p>
+    <?php endif; ?>
+    <form method="post" action="<?= $this->escapeHtmlAttr($this->url('backend/config/mail-test')) ?>">
+        <input type="hidden" name="token" value="<?= $this->escapeHtmlAttr($this->token) ?>">
+        <label for="test-recipient">Empfänger-E-Mail-Adresse</label><br>
+        <input type="email" id="test-recipient" name="recipient" maxlength="254" required style="width: 320px; max-width: 95%;" value="<?= $this->escapeHtmlAttr($this->recipient) ?>">
+        <div class="separator-small"></div>
+        <button type="submit" class="default-button">Test-E-Mail senden</button>
+    </form>
+</div>

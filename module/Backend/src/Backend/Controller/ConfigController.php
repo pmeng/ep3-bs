@@ -13,6 +13,60 @@ class ConfigController extends AbstractActionController
         $this->authorize('admin.config');
     }
 
+    public function mailTestAction()
+    {
+        $this->authorize('admin.config');
+        $sm = $this->getServiceLocator();
+        $config = $sm->get('Base\Manager\ConfigManager');
+        $session = new \Zend\Session\Container('mail_test');
+        if (!$session->token) $session->token = bin2hex(random_bytes(32));
+
+        $sender = (string)$config->get('mail.address', '');
+        $type = (string)$config->get('mail.type', '');
+        $recipient = $session->recipient ?? $sender;
+        $result = $session->result ?? null;
+        unset($session->result);
+
+        if ($this->getRequest()->isPost()) {
+            $token = $this->params()->fromPost('token');
+            if (!is_string($token) || !hash_equals($session->token, $token)) {
+                $this->getResponse()->setStatusCode(400);
+                $result = ['ok'=>false, 'message'=>'Ungültige Sitzung. Bitte die Seite neu laden.'];
+            } else {
+                // Consume the token before sending; refreshing or repeating the POST cannot send again.
+                $session->token = bin2hex(random_bytes(32));
+                $input = $this->params()->fromPost('recipient');
+                $recipient = is_string($input) ? trim($input) : '';
+                if (strlen($recipient) > 254 || !filter_var($recipient, FILTER_VALIDATE_EMAIL)) {
+                    $result = ['ok'=>false, 'message'=>'Bitte eine gültige Empfänger-E-Mail-Adresse eingeben.'];
+                } elseif (!filter_var($sender, FILTER_VALIDATE_EMAIL)) {
+                    $result = ['ok'=>false, 'message'=>'In der Systemkonfiguration fehlt eine gültige Absenderadresse (mail.address).'];
+                } else {
+                    try {
+                        $name = $sm->get('Base\Manager\OptionManager')->get('client.name.full', '');
+                        $sm->get('Base\Service\MailService')->sendPlain(
+                            $sender, $name, null, null, $recipient, null,
+                            'Test-E-Mail – Buchungssystem',
+                            "Dies ist eine Test-E-Mail des Buchungssystems.\n\nDer E-Mail-Versand wurde aus der Administration getestet. Es handelt sich um keine Rechnung."
+                        );
+                        $result = ['ok'=>true, 'message'=>$type === 'file'
+                            ? 'Test-E-Mail wurde lokal gespeichert (Datei-Testmodus). Es wurde keine E-Mail an den Empfänger zugestellt.'
+                            : 'Test-E-Mail wurde erfolgreich an den konfigurierten Versanddienst übergeben. Bitte den Posteingang und gegebenenfalls den Spam-Ordner prüfen.'];
+                    } catch (\Throwable $e) {
+                        // Never expose SMTP replies, credentials or stack traces in the browser.
+                        $result = ['ok'=>false, 'message'=>\Backend\Service\MailTestDiagnostics::message($e)];
+                    }
+                }
+                $session->recipient = substr($recipient, 0, 254);
+                $session->result = $result;
+                return $this->redirect()->toRoute('backend/config/mail-test');
+            }
+        }
+
+        return ['sender'=>$sender, 'type'=>$type, 'recipient'=>$recipient,
+            'token'=>$session->token, 'result'=>$result];
+    }
+
     public function textAction()
     {
         $this->authorize('admin.config');

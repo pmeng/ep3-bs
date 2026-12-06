@@ -220,6 +220,13 @@ return array(
                         ),
                         'may_terminate' => true,
                         'child_routes'  => array(
+                            'mail-test' => array(
+                                'type' => 'Literal',
+                                'options' => array(
+                                    'route' => '/mail-test',
+                                    'defaults' => array('action' => 'mailTest'),
+                                ),
+                            ),
                             'text' => array(
                                 'type' => 'Literal',
                                 'options' => array(
