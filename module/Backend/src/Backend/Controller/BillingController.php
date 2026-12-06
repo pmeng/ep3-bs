@@ -61,7 +61,9 @@ class BillingController extends AbstractActionController
                 } elseif ($action==='payment') {
                     $amount=str_replace(',','.',trim((string)$this->params()->fromPost('amount')));
                     if (!preg_match('/^\d{1,9}(\.\d{1,2})?$/D',$amount)) throw new \RuntimeException('Ungültiger Betrag.');
-                    $billing->payment((int)$this->params()->fromPost('iid'),(int)round((float)$amount*100),(string)$this->params()->fromPost('reference',''));
+                    $paidDate=$this->params()->fromPost('paid_date');
+                    if (($payments || $paidDate!==null) && (!is_string($paidDate) || $paidDate==='')) throw new \RuntimeException('Bitte ein Überweisungsdatum eingeben.');
+                    $billing->payment((int)$this->params()->fromPost('iid'),(int)round((float)$amount*100),(string)$this->params()->fromPost('reference',''),$paidDate);
                 } elseif ($action==='send') {
                     if (!$billing->sendInvoice((int)$this->params()->fromPost('iid'))) throw new \RuntimeException('Diese Rechnung wurde bereits versendet.');
                 } else throw new \RuntimeException('Unbekannte Aktion.');
