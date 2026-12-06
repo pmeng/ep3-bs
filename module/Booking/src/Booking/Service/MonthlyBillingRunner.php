@@ -45,6 +45,11 @@ class MonthlyBillingRunner
         return $now-(int)($state['attempted_at']??0)>=self::RETRY_SECONDS;
     }
 
+    public static function manualClosedOption(string $period): string
+    {
+        return 'billing.manual-closed.'.$period;
+    }
+
     public static function decodeState($value): array
     {
         $state=json_decode((string)$value,true);
@@ -87,6 +92,13 @@ class MonthlyBillingRunner
             $state=self::decodeState(self::freshOption($db,self::STATE_OPTION));
             if (!$period || !self::shouldRun($period,$state,$now->getTimestamp())) return;
 
+            if (self::freshOption($db,self::manualClosedOption($period))==='1') {
+                $options->set(self::STATE_OPTION,json_encode(['period'=>$period,'attempted_at'=>$now->getTimestamp(),
+                    'finished_at'=>$now->getTimestamp(),'completed'=>true,'running'=>false,'skipped_manual'=>true,
+                    'created'=>0,'existing'=>0,'sent'=>0,'error_count'=>0,'errors'=>[]],JSON_THROW_ON_ERROR));
+                return;
+            }
+
             // Persist the attempt before work. If PHP is stopped mid-run,
             // the lock is released with the connection and a later hit retries.
             $state=['period'=>$period,'attempted_at'=>$now->getTimestamp(),'completed'=>false,'running'=>true,
@@ -95,7 +107,7 @@ class MonthlyBillingRunner
             if ($beforeWork) $beforeWork();
 
             try {
-                $result=(new BillingService($this->sm))->issueBatch($period);
+                $result=(new BillingService($this->sm))->issueBatch($period,true);
                 foreach (['created','existing','sent'] as $key) $state[$key]=(int)$result[$key];
                 $errors=$result['errors'];
             } catch (Throwable $error) {

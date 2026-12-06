@@ -8,6 +8,7 @@ function verify($expected,$actual): void {
 }
 verify(0,Runner::validateDay('0'));
 verify(31,Runner::validateDay('31'));
+verify('billing.manual-closed.2026-11',Runner::manualClosedOption('2026-11'));
 foreach (['-1','32','1.5',[],null] as $invalid) {
     try { Runner::validateDay($invalid); throw new LogicException('Invalid day accepted'); }
     catch (RuntimeException $error) {}
