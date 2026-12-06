@@ -14,7 +14,7 @@ class SquareProductManagerFactory implements FactoryInterface
 
         $locale = $configManager->need('i18n.locale');
 
-        return new SquareProductManager($sm->get('Square\Table\SquareProductTable'), $locale);
+        return new SquareProductManager($sm->get('Square\Table\SquareProductTable'), $locale, $sm->get('Base\Manager\OptionManager'));
     }
 
 }

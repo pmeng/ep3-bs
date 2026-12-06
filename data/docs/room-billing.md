@@ -37,6 +37,26 @@ angelegt. Zur Änderung oder Entfernung alter Positionen dient weiterhin
 „Abrechnung bearbeiten“. Bereits fakturierte Monate dürfen nicht nachträglich
 über die Ausstattung verändert werden.
 
+### Zeitabhängige Preise der Zusatzausstattung
+
+Im Bearbeitungsformular der Zusatzausstattung bleibt der bisherige Preis der
+Grundpreis. Unter „Preisänderungen“ können mehrere Tarife mit einem
+Gültigkeitsdatum eingegeben werden, je Zeile zum Beispiel:
+
+```
+01.01.2027; 10,50
+01.01.2028; 11,00
+```
+
+Der neue Tarif gilt einschließlich des angegebenen Buchungsdatums bis zur
+nächsten Änderung. Bei stundenweiser Buchung über mehrere Tage wird jeder
+Tag mit dem jeweils gültigen Tarif berechnet. Abrechnungseinheit und
+Umsatzsteuereinstellung gelten weiterhin für alle Tarife. Benutzer-Vorgaben
+bleiben erhalten, da die Ausstattung ihre bisherige ID behält.
+Bereits gespeicherte Buchungspreise und ausgestellte Rechnungen werden
+durch eine Preisänderung nicht nachträglich verändert. Die Tarife werden
+in der bestehenden Optionstabelle gespeichert; keine zusätzliche Migration nötig.
+
 Die öffentliche Buchungsbestätigung enthält bei wählbarer Ausstattung einen
 Link zur Auswahl bzw. Änderung. Die Stornobestätigung zeigt die eingestellten
 Fristen, den zutreffenden Prozentsatz und den maximalen vorläufigen Betrag

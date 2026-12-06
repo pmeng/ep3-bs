@@ -120,8 +120,11 @@ class BillingService
         if ($bbid && isset($productMap[$bbid])) {
             $product=$this->sm->get('Square\Manager\SquareProductManager')->get($productMap[$bbid],false);
             if (!$product || !$product->isHourly() || empty($bill['time'])) return null;
-            $rate=$product->getNetHourlyCents();
-            $gross=(int)round($product->need('price')*$bill['time']/3600*($product->need('gross')?1:1+$product->need('rate')/100));
+            if (!empty($bill['service_start'])) $start=new DateTime($bill['service_start']);
+            if (!empty($bill['service_end'])) $end=new DateTime($bill['service_end']);
+            if ($product->priceOn($start)!==$product->priceOn((clone $end)->modify('-1 second'))) return null;
+            $rate=$product->getNetHourlyCents($start);
+            $gross=(int)round($product->priceOn($start)*$bill['time']/3600*($product->need('gross')?1:1+$product->need('rate')/100));
             return $gross===(int)$bill['price'] && (int)$product->need('rate')===(int)$bill['rate'] ? $rate : null;
         }
         // A generated room line has its service interval. Older fallback

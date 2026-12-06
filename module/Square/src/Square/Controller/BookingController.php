@@ -215,10 +215,12 @@ class BookingController extends AbstractActionController
                 $bills = array();
 
                 foreach ($products as $product) {
-                    $bill = new Bill($product->getBillData($byproducts['dateStart'], $byproducts['dateEnd'], $square));
-                    $bill->setExtra('equipment-product-id',$product->need('spid'));
-                    $bill->setExtra('net-hourly-cents',$product->getNetHourlyCents());
-                    $bills[] = $bill;
+                    foreach ($product->getBillPositions($byproducts['dateStart'], $byproducts['dateEnd'], $square) as [$data, $rate]) {
+                        $bill = new Bill($data);
+                        $bill->setExtra('equipment-product-id', $product->need('spid'));
+                        $bill->setExtra('net-hourly-cents', $rate);
+                        $bills[] = $bill;
+                    }
                 }
 
                 if ($square->get('allow_notes')) {

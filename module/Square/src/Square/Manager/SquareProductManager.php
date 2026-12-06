@@ -16,6 +16,7 @@ class SquareProductManager extends AbstractManager
 
     protected $squareProductTable;
     protected $locale;
+    private $optionManager;
 
     /**
      * Creates a new square product manager object.
@@ -23,10 +24,11 @@ class SquareProductManager extends AbstractManager
      * @param SquareProductTable $squareProductTable
      * @param string $locale
      */
-    public function __construct(SquareProductTable $squareProductTable, $locale)
+    public function __construct(SquareProductTable $squareProductTable, $locale, \Base\Manager\OptionManager $optionManager)
     {
         $this->squareProductTable = $squareProductTable;
         $this->locale = $locale;
+        $this->optionManager = $optionManager;
     }
 
     /**
@@ -100,6 +102,12 @@ class SquareProductManager extends AbstractManager
         return $product;
     }
 
+    public function savePriceSchedule(SquareProduct $product, array $schedule): void
+    {
+        $this->optionManager->set('billing.equipment-price.' . $product->need('spid'), $schedule ? json_encode($schedule, JSON_THROW_ON_ERROR) : null);
+        $product->setExtra('price-schedule', $schedule);
+    }
+
     /**
      * Gets the square product by primary id.
      *
@@ -154,7 +162,12 @@ class SquareProductManager extends AbstractManager
 
         $resultSet = $this->squareProductTable->selectWith($select);
 
-        return SquareProductFactory::fromResultSet($resultSet);
+        $products = SquareProductFactory::fromResultSet($resultSet);
+        foreach ($products as $product) {
+            $schedule = json_decode($this->optionManager->get('billing.equipment-price.' . $product->need('spid'), '{}'), true);
+            $product->setExtra('price-schedule', is_array($schedule) ? $schedule : []);
+        }
+        return $products;
     }
 
     /**
@@ -214,6 +227,7 @@ class SquareProductManager extends AbstractManager
 
         $deletion = $this->squareProductTable->delete(array('spid' => $spid));
 
+        $this->savePriceSchedule($product, []);
         $this->getEventManager()->trigger('delete', $product);
 
         return $deletion;

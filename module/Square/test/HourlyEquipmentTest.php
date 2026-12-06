@@ -42,3 +42,32 @@ verify(null, $bill['time']);
 verify(2, $bill['quantity']);
 verify(null, $product->getNetHourlyCents());
 echo "Hourly equipment pricing tests passed\n";
+
+require __DIR__ . '/../src/Square/Entity/EquipmentPriceSchedule.php';
+use Square\Entity\EquipmentPriceSchedule;
+$schedule = EquipmentPriceSchedule::parse("05.12.2026; 8,41\n2027-01-01; 9.50");
+verify(['2026-12-05'=>841,'2027-01-01'=>950], $schedule);
+verify($schedule, EquipmentPriceSchedule::parse(EquipmentPriceSchedule::format($schedule)));
+foreach (["31.02.2027; 8", "01.01.2027; 8.123", "01.01.2027; -8", "01.01.2027; 8\n2027-01-01; 9"] as $invalid) {
+    try { EquipmentPriceSchedule::parse($invalid); } catch (InvalidArgumentException $e) { continue; }
+    throw new RuntimeException('Invalid schedule accepted');
+}
+$product->set('per_hour', 1);
+$product->set('rate', 0);
+$product->setExtra('amount', 1);
+$product->setExtra('price-schedule', $schedule);
+verify(500, $product->priceOn($start));
+verify(841, $product->priceOn(new DateTime('2026-12-05')));
+verify(950, $product->priceOn(new DateTime('2027-02-01')));
+$a = new DateTime('2026-12-04 21:30', $tz);
+$b = new DateTime('2026-12-05 08:30', $tz);
+verify(671, $product->getBillData($a,$b,$square)['price']);
+$positions = $product->getBillPositions($a,$b,$square);
+verify(2, count($positions));
+verify(250, $positions[0][0]['price']);
+verify(421, $positions[1][0]['price']);
+verify(841, $positions[1][1]);
+verify('2026-12-05 08:00:00', $positions[1][0]['service_start']);
+$product->set('per_hour', 0);
+verify(500, $product->getBillData($a,$b,$square)['price']);
+echo "Equipment price schedule tests passed\n";
