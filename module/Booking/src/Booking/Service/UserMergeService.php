@@ -102,7 +102,7 @@ class UserMergeService
             if ($exists) continue;
             $bill=$billManager->save(new Bill($product->getBillData($a,$b,$square)+['bid'=>$row['bid'],'service_start'=>$from,'service_end'=>$to]));
             $map[$bill->need('bbid')]=(int)$product->need('spid');
-            $rates[$bill->need('bbid')]=$product->getNetHourlyCents();
+            $rates[$bill->need('bbid')]=$product->getNetHourlyCents($a);
             $bills[$bill->need('bbid')]=$bill; $added++;
         }
         if ($added || $createRoom) {

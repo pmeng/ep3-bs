@@ -154,6 +154,16 @@ class EditProductForm extends Form
         ));
 
         $this->add(array(
+            'name' => 'cf-price-schedule',
+            'type' => 'Textarea',
+            'attributes' => array('id' => 'cf-price-schedule', 'style' => 'width: 250px; height: 100px;'),
+            'options' => array(
+                'label' => 'Preisänderungen',
+                'notes' => 'Je Zeile: Gültig ab (TT.MM.JJJJ); Preis, z.B. 01.01.2027; 12,50.<br>Der bisherige Grundpreis gilt bis zur ersten Änderung. Jeder neue Preis gilt bis zur nächsten Änderung. Gleiche Abrechnungseinheit und Umsatzsteuer wie beim Grundpreis.',
+            ),
+        ));
+
+        $this->add(array(
             'name' => 'cf-gross',
             'type' => 'Select',
             'attributes' => array(
@@ -347,6 +357,23 @@ class EditProductForm extends Form
                         ),
                     ),
                 ),
+            ),
+            'cf-price-schedule' => array(
+                'required' => false,
+                'validators' => array(array(
+                    'name' => 'Callback',
+                    'options' => array(
+                        'callback' => function ($value) {
+                            try {
+                                \Square\Entity\EquipmentPriceSchedule::parse($value);
+                                return true;
+                            } catch (\InvalidArgumentException $e) {
+                                return false;
+                            }
+                        },
+                        'message' => 'Bitte je Zeile ein gültiges, eindeutiges Datum und einen Preis mit maximal zwei Nachkommastellen eingeben.',
+                    ),
+                )),
             ),
             'cf-rate' => array(
                 'filters' => array(

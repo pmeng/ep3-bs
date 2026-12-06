@@ -5,7 +5,7 @@ foreach ($this->products as $product):
     $room=(int)$product->get('sid',0);
     $options=$product->isHourly()?['1']:array_map('trim',explode(',',$product->need('options')));
     $value=(int)($this->values[$id]??0);
-    $price=(int)$product->need('price');
+    $price=(int)$product->priceOn();
     if (!$product->need('gross')) $price=(int)round($price*(1+$product->need('rate')/100));
     $field=$this->prefix.'['.$id.']';
     $inputId=$this->prefix.'-'.$id;
@@ -23,6 +23,7 @@ foreach ($this->products as $product):
     <?php endif; ?>
     <label for="<?= $this->escapeHtmlAttr($inputId) ?>"><?= $this->escapeHtml($product->need('name')) ?></label>
     <?= $this->priceFormat($price,$product->need('rate'),1,null,null,$product->isHourly()?'per hour':'per item',false) ?>
+    <?php if ($product->getExtra('price-schedule', [])): ?><span class="gray">(Preis abhängig vom Buchungsdatum; hier aktueller Tarif)</span><?php endif; ?>
     <?php if (isset($this->squares)): ?>
         <span class="gray">(<?= $room && isset($this->squares[$room])?$this->escapeHtml($this->squares[$room]->get('name')):'Alle Räume' ?>)</span>
     <?php endif; ?>

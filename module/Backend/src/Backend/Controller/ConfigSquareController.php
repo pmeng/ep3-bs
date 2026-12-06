@@ -390,6 +390,9 @@ class ConfigSquareController extends AbstractActionController
                 $squareProduct->set('locale', $locale);
 
                 $squareProductManager->save($squareProduct);
+                if ($this->params()->fromPost('cf-price-schedule') !== null) {
+                    $squareProductManager->savePriceSchedule($squareProduct, \Square\Entity\EquipmentPriceSchedule::parse($editData['cf-price-schedule'] ?? ''));
+                }
 
                 $this->flashMessenger()->addSuccessMessage('Product has been saved');
 
@@ -407,6 +410,7 @@ class ConfigSquareController extends AbstractActionController
                     'cf-date-start' => $this->dateFormat($squareProduct->get('date_start')),
                     'cf-date-end' => $this->dateFormat($squareProduct->get('date_end')),
                     'cf-price' => $this->numberFormat($squareProduct->get('price') / 100),
+                    'cf-price-schedule' => \Square\Entity\EquipmentPriceSchedule::format($squareProduct->getExtra('price-schedule', [])),
                     'cf-gross' => $squareProduct->get('gross'),
                     'cf-rate' => $squareProduct->get('rate'),
                 ));

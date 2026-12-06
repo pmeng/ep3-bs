@@ -67,7 +67,7 @@ class EquipmentService
                 $data += ['bid'=>$booking->need('bid'),'service_start'=>$from,'service_end'=>$to];
                 $bill=$manager->save(new Bill($data));
                 $map[$bill->need('bbid')]=(int)$id;
-                $hourlyRates[$bill->need('bbid')]=$product->getNetHourlyCents();
+                $hourlyRates[$bill->need('bbid')]=$product->getNetHourlyCents($start);
                 $bills[$bill->need('bbid')]=$bill;
                 $added++;
             }

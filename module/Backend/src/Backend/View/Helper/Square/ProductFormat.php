@@ -44,7 +44,7 @@ class ProductFormat extends AbstractHelper
             $squareName);
 
         $html .= sprintf('<td>%s</td>',
-            $view->priceFormat($squareProduct->get('price'), $squareProduct->get('rate'), $squareProduct->get('gross'),
+            $view->priceFormat($squareProduct->priceOn(), $squareProduct->get('rate'), $squareProduct->get('gross'),
             null, null, $squareProduct->isHourly() ? 'per hour' : 'per item', false));
 
         /* Actions col */

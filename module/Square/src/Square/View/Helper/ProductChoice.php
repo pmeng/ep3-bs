@@ -69,7 +69,7 @@ class ProductChoice extends AbstractHelper
             $html .= '</td>';
 
             $html .= '<td style="padding-left: 16px;">';
-            $price = $product->need('price');
+            $price = $product->priceOn($dateStart);
             $gross = $product->need('gross');
             if (! $gross) {
                 $price = round($price * (1 + $product->need('rate') / 100));
