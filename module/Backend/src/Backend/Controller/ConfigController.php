@@ -141,6 +141,9 @@ class ConfigController extends AbstractActionController
                 $optionManager->set('service.user.default.max_active_bookings', $userDefaultMaxActiveBookings);
                 $optionManager->set('service.calendar.days', $calendarDays);
                 $optionManager->set('service.calendar.day-exceptions', $calendarDayExceptions);
+                if ($this->params()->fromPost('topbar-present')==='1') {
+                    foreach (['contact','infos','phone'] as $key) $optionManager->set('service.topbar.'.$key,$this->params()->fromPost('topbar-'.$key)==='1'?'true':'false');
+                }
 
                 $this->flashMessenger()->addSuccessMessage('Configuration has been saved');
             } else {

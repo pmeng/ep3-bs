@@ -566,6 +566,7 @@ class BillingService
         if ((clone $date)->modify('+1 month') > new DateTime()) throw new RuntimeException('Nur abgeschlossene Monate können abgerechnet werden.');
         $this->db->beginTransaction();
         try {
+            $this->rows('SELECT uid FROM bs_users WHERE uid=? FOR UPDATE',[$uid]);
             $existing=$this->rows('SELECT iid FROM bs_invoices WHERE period=? AND uid=? FOR UPDATE',[$date->format('Y-m-d'),$uid]);
             if ($existing) { $this->db->commit(); return (int)$existing[0]['iid']; }
             $group=$this->preview($period)[$uid]??null;
@@ -624,6 +625,13 @@ class BillingService
         }
         unset($item);
         return $items;
+    }
+    public function paymentOverview(): array
+    {
+        return $this->rows("SELECT i.iid,i.period,i.invoice_number,i.issued_at,i.total_cents,
+            JSON_UNQUOTE(JSON_EXTRACT(i.snapshot,'$.recipient.name')) recipient_name,
+            COALESCE((SELECT SUM(amount_cents) FROM bs_invoice_payments p WHERE p.iid=i.iid),0) paid_cents
+            FROM bs_invoices i ORDER BY period DESC,iid DESC");
     }
     public function invoices(int $uid): array { return $this->rows('SELECT i.*, COALESCE((SELECT SUM(amount_cents) FROM bs_invoice_payments p WHERE p.iid=i.iid),0) paid_cents FROM bs_invoices i WHERE uid=? ORDER BY period DESC',[$uid]); }
     public function invoice(int $iid): array

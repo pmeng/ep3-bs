@@ -15,6 +15,7 @@ class BillingController extends AbstractActionController
         $sm=$this->getServiceLocator();
         $billing=new BillingService($sm);
         $options=$sm->get('Base\Manager\OptionManager');
+        $payments=$this->params()->fromQuery('mode')==='payments';
         $period=(string)$this->params()->fromQuery('month',date('Y-m',strtotime('first day of last month')));
         BillingService::month($period);
         $session=new Container('billing_actions');
@@ -64,7 +65,7 @@ class BillingController extends AbstractActionController
                 } elseif ($action==='send') {
                     if (!$billing->sendInvoice((int)$this->params()->fromPost('iid'))) throw new \RuntimeException('Diese Rechnung wurde bereits versendet.');
                 } else throw new \RuntimeException('Unbekannte Aktion.');
-                if ($action!=='issue-batch') return $this->redirect()->toRoute('backend/billing',[],['query'=>['month'=>$period]]);
+                if ($action!=='issue-batch') return $this->redirect()->toRoute('backend/billing',[],['query'=>$payments?['mode'=>'payments']:['month'=>$period]]);
             } catch (\RuntimeException $e) { $error=$e->getMessage(); }
         }
         $invoiceSettings=$billing->invoiceSettings();
@@ -84,6 +85,11 @@ class BillingController extends AbstractActionController
         if ($download) {
             $invoice=$billing->invoice((int)$download);
             return $this->fileResponse('application/pdf',BillingService::number($invoice).'.pdf',InvoicePdf::render($billing->invoiceForRendering($invoice),$billing->items($invoice['iid'])));
+        }
+        if ($payments) {
+            $view=new \Zend\View\Model\ViewModel(['invoices'=>$billing->paymentOverview(), 'token'=>$session->token,'error'=>$error]);
+            $view->setTemplate('backend/billing/payments');
+            return $view;
         }
         $groups=$billing->preview($period);
         if ($this->params()->fromQuery('csv')==='1') {

@@ -12,6 +12,13 @@ use Zend\Db\Sql\Where;
 class EventManager extends AbstractLocaleEntityManager
 {
 
+    private $options;
+    public function __construct($table,$meta,$locale,$options=null)
+    {
+        parent::__construct($table,$meta,$locale);
+        $this->options=$options;
+    }
+
     protected function getInsertValues(AbstractEntity $entity)
     {
         return array(
@@ -69,7 +76,11 @@ class EventManager extends AbstractLocaleEntityManager
         $where->and;
         $where->lessThan('datetime_start', $dateTimeEnd->format('Y-m-d H:i:s'));
 
-        return $this->getBy($where, 'datetime_start ASC', $limit, $offset, $loadMeta);
+        $existing=$this->getBy($where, 'datetime_start ASC', $limit, $offset, $loadMeta);
+        $rules=$this->options?BlockingRules::decode($this->options->get(BlockingRules::OPTION,'{}')):[];
+        $all=$existing + BlockingRules::occurrences($rules,$dateTimeStart,$dateTimeEnd);
+        uasort($all,static fn($a,$b)=>strcmp($a->need('datetime_start'),$b->need('datetime_start')));
+        return $all;
     }
 
     /**
@@ -109,7 +120,7 @@ class EventManager extends AbstractLocaleEntityManager
 
             $event->setExtra('time_end_sec', $timeEndSec);
             $event->setExtra('datetime_end', $dateTimeEnd);
-            $event->setExtra('date_end', $dateTimeEnd->format('Y-m-d'));
+            $event->setExtra('date_end', ($timeEndSec===86400?(clone $dateTimeEnd)->modify('-1 day'):$dateTimeEnd)->format('Y-m-d'));
         }
 
         return $events;

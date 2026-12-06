@@ -13,7 +13,7 @@ class EventManagerFactory implements FactoryInterface
         return new EventManager(
             $sm->get('Event\Table\EventTable'),
             $sm->get('Event\Table\EventMetaTable'),
-            $sm->get('Base\Manager\ConfigManager')->need('i18n.locale'));
+            $sm->get('Base\Manager\ConfigManager')->need('i18n.locale'),$sm->get('Base\Manager\OptionManager'));
     }
 
 }

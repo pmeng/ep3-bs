@@ -312,6 +312,10 @@ class BookingController extends AbstractActionController
 
                             $bookingManager->save($booking);
                         }
+                        foreach ($reservationManager->getBy(['bid'=>$bid]) as $current) {
+                            [$a,$b]=\Booking\Service\BillingService::interval(['date'=>$current->need('date'),'time_start'=>$current->need('time_start'),'time_end'=>$current->need('time_end')]);
+                            \Event\Manager\BlockingRules::assertAvailable($serviceManager->get('Event\Manager\EventManager'),(int)$booking->need('sid'),$a,$b);
+                        }
                         if ($actor->get('status') !== 'admin') {
                             $square = $serviceManager->get('Square\Manager\SquareManager')->get($booking->need('sid'));
                             foreach ($reservationManager->getBy(['bid'=>$bid]) as $current) {
@@ -356,6 +360,10 @@ class BookingController extends AbstractActionController
                             $booking->setMeta('repeat', $repeat);
 
                             $bookingManager->save($booking);
+                        }
+                        foreach ($reservationManager->getBy(['bid'=>$bid]) as $current) {
+                            [$a,$b]=\Booking\Service\BillingService::interval(['date'=>$current->need('date'),'time_start'=>$current->need('time_start'),'time_end'=>$current->need('time_end')]);
+                            \Event\Manager\BlockingRules::assertAvailable($serviceManager->get('Event\Manager\EventManager'),(int)$booking->need('sid'),$a,$b);
                         }
                         if ($actor->get('status') !== 'admin') {
                             $square = $serviceManager->get('Square\Manager\SquareManager')->get($booking->need('sid'));

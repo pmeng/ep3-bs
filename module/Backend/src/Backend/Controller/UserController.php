@@ -21,6 +21,23 @@ class UserController extends AbstractActionController
         /** @var UserManager $userManager */
         $userManager = $serviceManager->get('User\Manager\UserManager');
 
+        if ($this->params()->fromQuery('merge')==='1') {
+            $session=new \Zend\Session\Container('user_merge');
+            if (!$session->token) $session->token=bin2hex(random_bytes(32));
+            $error=null;$result=null;
+            if ($this->getRequest()->isPost()) {
+                $token=$this->params()->fromPost('token');
+                if (!is_string($token)||!hash_equals($session->token,$token)||$this->params()->fromPost('confirm')!=='1') throw new \RuntimeException('Bitte Zusammenführung bestätigen.');
+                try {
+                    $result=(new \Booking\Service\UserMergeService($serviceManager))->merge((int)$this->params()->fromPost('source'),(int)$this->params()->fromPost('target'),(int)$this->params()->fromPost('equipment'),(string)$this->params()->fromPost('equipment_owner','source'));
+                    $session->token=bin2hex(random_bytes(32));
+                } catch (\RuntimeException $e) { $error=$e->getMessage(); }
+            }
+            $view=new \Zend\View\Model\ViewModel(['users'=>$userManager->getAll('alias ASC'),'products'=>$serviceManager->get('Square\Manager\SquareProductManager')->getAll(),'token'=>$session->token,'error'=>$error,'result'=>$result]);
+            $view->setTemplate('backend/user/merge');
+            return $view;
+        }
+
         $usersQueryNote = null;
         $users = array();
 

@@ -81,7 +81,7 @@ class User extends AbstractEntity
     public static $privileges = array(
         'admin.user' => 'Can manage users',
         'admin.booking' => 'Can manage bookings',
-        'admin.event' => 'Can manage events',
+        'admin.event' => 'Buchungssperren verwalten',
         'admin.config' => 'Can change configuration',
         'admin.see-menu' => 'Sees the admin menu',
         'calendar.see-past' => 'Sees past bookings',

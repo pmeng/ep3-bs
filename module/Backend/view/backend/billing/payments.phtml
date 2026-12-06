@@ -1,0 +1,32 @@
+<?php
+use Booking\Service\BillingService;
+$this->setup(['title'=>'Rechnungskontrolle','panel'=>'centered-panel large-sized','back'=>['Administration'=>$this->url('backend')]]);
+$esc=fn($s)=>$this->escapeHtml((string)$s);
+$money=fn($c)=>BillingService::money((int)$c);
+$url=$this->url('backend/billing',[],['query'=>['mode'=>'payments']]);
+?>
+<h1>Rechnungskontrolle und Zahlungen</h1>
+<p>Offene Rechnungen und Zahlungseingänge im Überblick.</p>
+<?php if($this->error):?><p class="red"><?= $esc($this->error) ?></p><?php endif;?>
+<label>Suche <input id="payment-search" type="search" placeholder="Name, Nummer, Monat"></label>
+<label><input id="payment-open" type="checkbox" checked> Nur offene Rechnungen</label>
+<div style="overflow-x:auto;margin-top:12px"><table id="payment-table" class="bordered-table full-width">
+<tr><th>Rechnung</th><th>Empfänger</th><th>Monat</th><th>Betrag</th><th>Bezahlt</th><th>Offen</th><th>Zahlung</th></tr>
+<?php foreach($this->invoices as $invoice):
+$open=(int)$invoice['total_cents']-(int)$invoice['paid_cents']; ?>
+<tr data-open="<?= $open>0?'1':'0' ?>">
+<td><a href="<?= $this->escapeHtmlAttr($this->url('backend/billing',[],['query'=>['pdf'=>$invoice['iid']]])) ?>"><?= $esc(BillingService::number($invoice)) ?></a></td>
+<td><?= $esc($invoice['recipient_name']??'') ?></td><td><?= $esc(substr($invoice['period'],0,7)) ?></td>
+<td><?= $money($invoice['total_cents']) ?></td><td><?= $money($invoice['paid_cents']) ?></td><td><?= $money($open) ?></td>
+<td><?php if($open>0): ?><form method="post" action="<?= $esc($url) ?>" style="display:flex;flex-wrap:wrap;gap:4px">
+<input type="hidden" name="token" value="<?= $esc($this->token) ?>"><input type="hidden" name="operation" value="payment"><input type="hidden" name="iid" value="<?= (int)$invoice['iid'] ?>">
+<input aria-label="Zahlungsbetrag" name="amount" required size="8" value="<?= $esc(number_format($open/100,2,',','')) ?>">
+<input aria-label="Vermerk" name="reference" placeholder="Vermerk" size="12"><button class="default-button">Erfassen</button>
+</form><?php else:?>Bezahlt<?php endif;?></td>
+</tr><?php endforeach;?>
+</table></div>
+<script>
+(function(){var q=document.getElementById('payment-search'),o=document.getElementById('payment-open');
+function filter(){var query=q.value.toLowerCase();document.querySelectorAll('#payment-table tr[data-open]').forEach(function(row){row.hidden=(o.checked&&row.dataset.open!=='1')||!row.textContent.toLowerCase().includes(query);});}
+q.addEventListener('input',filter);o.addEventListener('change',filter);filter();})();
+</script>
