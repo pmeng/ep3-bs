@@ -237,3 +237,17 @@ Eine Kopie mit personenbezogenen Produktivdaten ist vor öffentlichem Zugriff
 zu schützen, etwa durch einen zusätzlichen vorgeschalteten Passwortschutz;
 das gilt auch für den öffentlichen iCalendar-Endpunkt. Nach Möglichkeit
 anonymisierte Testdaten verwenden.
+
+
+## E-Mail-Versand testen
+
+Unter **Administration → Konfiguration → E-Mail-Test** die gewünschte
+Empfängeradresse eingeben und „Test-E-Mail senden“ anklicken. Die Anwendung
+verwendet den konfigurierten Absender und denselben Mail-Transport wie beim
+Rechnungsversand (Einstellungen in `config/autoload/local.php`).
+Ein erfolgreicher Versand bedeutet, dass der Versanddienst die Nachricht
+angenommen hat; anschließend den Posteingang bzw. Spam-Ordner prüfen.
+Im Datei-Testmodus (`mail.type = file`) wird die Nachricht nur lokal
+gespeichert. Der Test erstellt keine Rechnung, vergibt keine Rechnungsnummer
+und verschickt keine CC-/BCC-Kopie. Die Zugangsdaten werden nicht angezeigt.
+Eine zusätzliche Datenbankmigration ist nicht erforderlich.
